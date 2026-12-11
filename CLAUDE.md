@@ -30,6 +30,9 @@ tests/                            # unit, integration, infra, e2e, golden
 docs/SPEC.md, docs/adr/
 ```
 
+## Local environment (ADR-0014)
+Windows 11 (x64), developing Windows-native: the repo is on `C:`, with the Windows .NET 10 SDK, Node LTS, AWS CLI v2, CDK CLI, `gh` and VS Code. Docker Desktop (WSL 2 backend) must be **running** for integration tests. Lambdas are cross-published as framework-dependent `linux-arm64`, and Native AOT is built only in CI. The commands below work in PowerShell and Git Bash. Line endings are LF via `.gitattributes`. Lambda runs on case-sensitive Linux, so match file and resource name casing exactly.
+
 ## Commands
 ```bash
 dotnet build

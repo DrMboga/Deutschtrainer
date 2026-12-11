@@ -16,4 +16,5 @@ One decision per file, named `NNNN-short-title.md`, with the sections Context / 
 | [0010](0010-aws-cdk-in-csharp.md) | AWS CDK in C# | Accepted |
 | [0011](0011-pwa-instead-of-a-native-ios-app.md) | PWA instead of a native iOS app | Accepted |
 | [0012](0012-port-fsrs-6-from-py-fsrs.md) | Port FSRS-6 from py-fsrs into Domain | Accepted |
-| [0013](0013-local-dev-environment-on-intel-mac-with-macos-13.md) | Local development on an Intel Mac with macOS 13; CI does the rest | Accepted |
+| [0013](0013-local-dev-environment-on-intel-mac-with-macos-13.md) | Local development on an Intel Mac with macOS 13; CI does the rest | Superseded by 0014 |
+| [0014](0014-local-dev-environment-on-windows-11-with-docker-desktop.md) | Local development on Windows 11 with Docker Desktop (WSL 2); CI does the rest | Accepted |

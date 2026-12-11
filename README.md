@@ -2,7 +2,7 @@
 
 **Drill German grammar and vocabulary until they are automatic.**
 
-Deutschtrainer is my personal spaced-repetition trainer for German. It drills conjugations, the case table, and vocabulary that I collect from texts I actually read. Each review uses a freshly generated sentence, so I practise the form rather than memorising one card. I use it from my iPhone and Mac as a PWA, and through a Telegram bot that sends short quizzes during the day.
+Deutschtrainer is my personal spaced-repetition trainer for German. It drills conjugations, the case table, and vocabulary that I collect from texts I actually read. Each review uses a freshly generated sentence, so I practise the form rather than memorising one card. I use it from my iPhone and desktop browser as a PWA, and through a Telegram bot that sends short quizzes during the day.
 
 
 > Status: 🚧 early development (Phase 0, Foundations). See [Roadmap](#roadmap).
@@ -21,7 +21,7 @@ Deutschtrainer is my personal spaced-repetition trainer for German. It drills co
 ```mermaid
 flowchart TB
   subgraph Clients
-    PWA[PWA · iPhone / Mac]
+    PWA[PWA · iPhone / desktop]
     TG[Telegram]
   end
   PWA --> CF[CloudFront + S3]
@@ -74,9 +74,11 @@ docs/       SPEC.md, architecture decision records (adr/)
 
 ### Prerequisites
 - .NET 10 SDK
-- Node.js 22+
-- Docker (integration tests use Testcontainers and DynamoDB Local)
+- Node.js 22+ (current LTS is fine)
+- Docker Desktop with the WSL 2 backend, running (integration tests use Testcontainers and DynamoDB Local)
 - AWS CLI v2 and AWS CDK v2 (`npm i -g aws-cdk`)
+- GitHub CLI (`gh`)
+- Reference dev machine: Windows 11, developing Windows-native (see ADR-0014). On Windows: `winget install OpenJS.NodeJS.LTS Amazon.AWSCLI GitHub.cli`
 
 ### Run locally
 ```bash
