@@ -1,8 +1,8 @@
 # Deutschtrainer — Application Specification
 
-Version 0.4 · 2026-12-09 · Owner: Michael
+Version 0.5 · 2026-12-11 · Owner: Michael
 
-A personal, Anki-like trainer for German that drills **conjugations, cases and vocabulary from my own texts**, generates **fresh sentences every review** so the forms become automatic, and reaches me through a **PWA (Mac + iPhone)** and a **Telegram bot**.
+A personal, Anki-like trainer for German that drills **conjugations, cases and vocabulary from my own texts**, generates **fresh sentences every review** so the forms become automatic, and reaches me through a **PWA (desktop browser + iPhone)** and a **Telegram bot**.
 
 The app is also a deliberate practice project for two AWS certifications:
 
@@ -123,7 +123,7 @@ Thresholds are configurable per skill type, for example CONJ fast < 2 s and slow
 ## 4. Architecture
 
 ```
-iPhone / Mac ──▶ CloudFront ──▶ S3 (PWA static assets)
+iPhone / PC ──▶ CloudFront ──▶ S3 (PWA static assets)
             └──▶ API Gateway (HTTP API, Cognito JWT authorizer) ──▶ Lambda "api" (.NET 10, ASP.NET Core)
                                                                      │
 Telegram ──▶ API Gateway route /telegram/webhook ──▶ Lambda "tg-ingress" ──▶ SQS ──▶ Lambda "tg-worker"
@@ -318,7 +318,8 @@ ADRs live in [`docs/adr/`](adr/README.md), one file each (`NNNN-title.md`, with 
 | 0010 | AWS CDK in C# |
 | 0011 | PWA instead of a native iOS app |
 | 0012 | Port FSRS-6 from py-fsrs into Domain (no maintained .NET library found) |
-| 0013 | Local development on an Intel Mac with macOS 13 (Colima, CI for ARM64 AOT and WebKit) |
+| 0013 | ~~Local development on an Intel Mac with macOS 13~~ (superseded by 0014) |
+| 0014 | Local development on Windows 11 with Docker Desktop over WSL 2 (CI for ARM64 Native AOT) |
 
 ---
 
@@ -327,7 +328,7 @@ ADRs live in [`docs/adr/`](adr/README.md), one file each (`NNNN-title.md`, with 
 ### Resolved
 - **FSRS library (2026-12-09):** no maintained .NET library exists, so py-fsrs 6.x (FSRS-6) is ported into Domain with ported tests and golden vectors. See ADR-0012.
 - **Custom domain (2026-12-09):** the CloudFront default domain is enough for now. Revisit before Phase 2, because changing the domain later means updating the Cognito callback URLs and reinstalling the PWA on the iPhone.
-- **Development machine (2026-12-09):** stays on macOS 13 Ventura (Intel). See ADR-0013.
+- **Development machine (2026-12-09, revised 2026-12-11):** the MacBook (macOS 13) is retired for development. The new main machine is Windows 11 Pro (i7-13700H, 16 GB), developing Windows-native with Docker Desktop over WSL 2. Native AOT linux-arm64 runs only in CI. See ADR-0014, which supersedes ADR-0013.
 - **mögen / möchten (2026-12-09):** `mögen` is drilled in Präsens and Präteritum, and `möchten` is added as a separate verb in Präsens only (6 extra skills, 114 CONJ skills in total). See §2.1.
 
 ### Still open

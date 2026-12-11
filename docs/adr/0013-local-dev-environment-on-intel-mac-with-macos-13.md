@@ -1,6 +1,6 @@
 # ADR-0013: Local development on an Intel Mac with macOS 13; CI does the rest
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0014](0014-local-dev-environment-on-windows-11-with-docker-desktop.md)
 - **Date:** 2026-12-09
 
 ## Context
