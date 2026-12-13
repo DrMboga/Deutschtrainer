@@ -69,10 +69,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Log masking does not apply to comment bodies: redact the account ID ourselves (public repo).
+          account=$(aws sts get-caller-identity --query Account --output text)
           {
             echo '### `cdk diff` — Deutschtrainer-dev-Api'
             echo '```'
-            sed -E 's/\x1b\[[0-9;]*m//g' cdk-diff.txt | tail -c 60000
+            sed -E 's/\x1b\[[0-9;]*m//g' cdk-diff.txt \
+              | grep -v -E '^warn: Amazon\.JSII|^ +(ReflectionTypeLoadException|System\.TypeLoadException)' \
+              | sed "s/${account}/<account-id>/g" \
+              | tail -c 60000
             echo '```'
           } > comment.md
+          if grep -q "${account}" comment.md; then echo "account ID still present, refusing to post"; exit 1; fi
           gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md --edit-last --create-if-none
