@@ -8,7 +8,7 @@ namespace Deutschtrainer.Infra.Tests;
 /// <summary>Synthesises both stacks once (jsii start-up is slow) with cdk-nag applied, like the real app.</summary>
 public sealed class StackFixture : IDisposable
 {
-    public const string Repo = "DrMboga/Deutschtrainer";
+    public const string SubjectPrefix = "repo:DrMboga@25281756/Deutschtrainer@1490054433";
     private readonly string _assetDir;
 
     public BootstrapStack Bootstrap { get; }
@@ -27,7 +27,7 @@ public sealed class StackFixture : IDisposable
 
         Bootstrap = new BootstrapStack(app, Stacks.Bootstrap, new BootstrapStackProps
         {
-            Env = env, GitHubRepo = Repo, AlertEmail = "alerts@example.com",
+            Env = env, GitHubSubjectPrefix = SubjectPrefix, AlertEmail = "alerts@example.com",
         });
         Api = new ApiStack(app, Stacks.Api("dev"), new ApiStackProps
         {

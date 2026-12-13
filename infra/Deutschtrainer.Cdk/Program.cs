@@ -7,7 +7,7 @@ var app = new App();
 string? Ctx(string key) => app.Node.TryGetContext(key) as string;
 
 var stage = Ctx("stage") ?? throw new InvalidOperationException("Missing context: -c stage=<dev|prod>");
-var githubRepo = Ctx("githubRepo") ?? throw new InvalidOperationException("Missing context: githubRepo");
+var githubSubjectPrefix = Ctx("githubSubjectPrefix") ?? throw new InvalidOperationException("Missing context: githubSubjectPrefix");
 
 // Account comes from the active credentials (your SSO profile locally, the OIDC role in CI).
 // It is never committed to the repo.
@@ -26,7 +26,7 @@ if (alertEmail is not null)
     _ = new BootstrapStack(app, Stacks.Bootstrap, new BootstrapStackProps
     {
         Env = env,
-        GitHubRepo = githubRepo,
+        GitHubSubjectPrefix = githubSubjectPrefix,
         AlertEmail = alertEmail,
         Description = "Deutschtrainer account bootstrap: GitHub OIDC roles and budget alert",
     });

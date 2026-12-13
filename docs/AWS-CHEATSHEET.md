@@ -138,12 +138,12 @@ aws budgets describe-budgets --account-id <ACCOUNT_ID>
 - **Lambda execution role**: the role *the function* runs as. A Lambda never stores keys; the SDK picks up credentials from environment variables the runtime injects.
 
 #### STS and OIDC federation (keyless CI)
-- GitHub Actions can mint a signed **JWT** (OIDC token) for each job. Its claims include `sub` = `repo:DrMboga/Deutschtrainer:ref:refs/heads/main` (or `:environment:dev`, `:pull_request`).
+- GitHub Actions can mint a signed **JWT** (OIDC token) for each job. Its claims include `sub` = `repo:DrMboga@25281756/Deutschtrainer@1490054433:environment:dev` (or `:pull_request`, `:ref:refs/heads/main`). The `@<id>` parts are GitHub's **immutable subject** format: it pins the numeric owner and repo IDs, so a deleted and re-created repo with the same name can't inherit your trust. Older docs show `repo:owner/name:…`. Check your repo's format with `gh api repos/OWNER/REPO/actions/oidc/customization/sub`.
 - The workflow calls **`sts:AssumeRoleWithWebIdentity`** with that token (the `aws-actions/configure-aws-credentials` action does this). AWS checks the signature against the registered OIDC provider and evaluates the trust policy's conditions:
   ```json
   "Condition": {
     "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-    "StringLike":   { "token.actions.githubusercontent.com:sub": "repo:DrMboga/Deutschtrainer:environment:dev" }
+    "StringEquals": { "token.actions.githubusercontent.com:sub": "repo:DrMboga@25281756/Deutschtrainer@1490054433:environment:dev" }
   }
   ```
 - Result: credentials that expire after about 1 hour by default. **No access keys** in GitHub secrets that could leak.
@@ -221,6 +221,7 @@ aws budgets describe-budgets --account-id <ACCOUNT_ID>
 - **jsii trap (CDK in C#):** a C# class that implements a CDK *struct interface* (e.g. `IAccessLogSettings`) is silently dropped when it crosses into the TypeScript core; the property just vanishes from the template. Fix: use the generated `…Props`/`…Property` classes or the L1 escape hatch (`(CfnStage)stage.Node.DefaultChild`). The cdk-nag APIG1 check caught it, and an assertion test now guards it.
 - **HTTP API access logs** need both a destination ARN *and* a format. HTTP API `$context` variables differ from REST API ones (`routeKey` instead of `resourcePath`).
 - **OIDC provider as L1** (`CfnOIDCProvider`): the L2 `OpenIdConnectProvider` deploys a custom-resource Lambda just to call IAM. The native resource no longer needs thumbprints for GitHub.
+- **First PR run failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity`.** The trust policy expected `repo:DrMboga/Deutschtrainer:pull_request`, but GitHub sent the immutable form `repo:DrMboga@25281756/Deutschtrainer@1490054433:pull_request`. How we found it: CloudTrail (eu-central-1) → `AssumeRoleWithWebIdentity` event → `userIdentity.userName` shows the exact `sub` that was rejected. Lesson: when federation fails, read the rejected claim in CloudTrail instead of guessing.
 
 ---
 

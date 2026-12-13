@@ -6,7 +6,7 @@
   },
   "context": {
     "stage": "dev",
-    "githubRepo": "DrMboga/Deutschtrainer",
+    "githubSubjectPrefix": "repo:DrMboga@25281756/Deutschtrainer@1490054433",
     "apiAssetPath": "../../artifacts/api",
     "@aws-cdk/aws-iam:minimizePolicies": true,
     "@aws-cdk/core:checkSecretUsage": true,

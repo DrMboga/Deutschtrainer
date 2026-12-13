@@ -36,7 +36,7 @@ public sealed class BootstrapStackTests(StackFixture fx)
                             ["StringEquals"] = new Dictionary<string, object>
                             {
                                 ["token.actions.githubusercontent.com:aud"] = "sts.amazonaws.com",
-                                ["token.actions.githubusercontent.com:sub"] = $"repo:{StackFixture.Repo}:{subject}",
+                                ["token.actions.githubusercontent.com:sub"] = $"{StackFixture.SubjectPrefix}:{subject}",
                             },
                         },
                     }),

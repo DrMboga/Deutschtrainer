@@ -7,8 +7,12 @@ namespace Deutschtrainer.Cdk;
 
 public sealed class BootstrapStackProps : StackProps
 {
-    /// <summary>"owner/name" of the GitHub repository allowed to assume the CI roles.</summary>
-    public required string GitHubRepo { get; init; }
+    /// <summary>
+    /// Prefix of the GitHub OIDC <c>sub</c> claim, without the trailing context. GitHub issues immutable subjects
+    /// that pin the owner and repo IDs, e.g. <c>repo:Owner@123/Repo@456</c>: a deleted and re-created repo with the
+    /// same name gets new IDs and cannot assume the roles. Check with <c>gh api repos/OWNER/REPO/actions/oidc/customization/sub</c>.
+    /// </summary>
+    public required string GitHubSubjectPrefix { get; init; }
 
     public required string AlertEmail { get; init; }
 
@@ -40,13 +44,13 @@ public sealed class BootstrapStack : Stack
         });
 
         // Merge to main → job runs in GitHub Environment "dev" → may deploy.
-        DeployRole = GitHubRole("GitHubDeployDevRole", DeployRoleName, provider, props.GitHubRepo,
+        DeployRole = GitHubRole("GitHubDeployDevRole", DeployRoleName, provider, props.GitHubSubjectPrefix,
             subject: "environment:dev",
             description: "GitHub Actions (environment dev) deploys CDK stacks via the CDK bootstrap roles",
             cdkRoles: ["deploy", "file-publishing", "image-publishing", "lookup"]);
 
         // Pull requests → read-only lookup role, enough for `cdk diff --method=template`.
-        PrDiffRole = GitHubRole("GitHubPrDiffRole", PrDiffRoleName, provider, props.GitHubRepo,
+        PrDiffRole = GitHubRole("GitHubPrDiffRole", PrDiffRoleName, provider, props.GitHubSubjectPrefix,
             subject: "pull_request",
             description: "GitHub Actions (pull requests) runs cdk diff via the read-only CDK lookup role",
             cdkRoles: ["lookup"]);
@@ -72,7 +76,7 @@ public sealed class BootstrapStack : Stack
         _ = new CfnOutput(this, "PrDiffRoleArn", new CfnOutputProps { Value = PrDiffRole.RoleArn });
     }
 
-    private Role GitHubRole(string id, string roleName, CfnOIDCProvider provider, string repo,
+    private Role GitHubRole(string id, string roleName, CfnOIDCProvider provider, string subjectPrefix,
         string subject, string description, string[] cdkRoles)
     {
         var principal = new WebIdentityPrincipal(provider.AttrArn, new Dictionary<string, object>
@@ -81,7 +85,7 @@ public sealed class BootstrapStack : Stack
             ["StringEquals"] = new Dictionary<string, object>
             {
                 [$"{GitHubOidcHost}:aud"] = "sts.amazonaws.com",
-                [$"{GitHubOidcHost}:sub"] = $"repo:{repo}:{subject}",
+                [$"{GitHubOidcHost}:sub"] = $"{subjectPrefix}:{subject}",
             },
         });
 
