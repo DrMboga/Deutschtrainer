@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- jsii-generated CDK types trigger a few analyzer rules we can't fix. -->
+    <NoWarn>$(NoWarn);CA1711;CA1806;CA1859</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Amazon.CDK.Lib" />
+    <PackageReference Include="Constructs" />
+    <PackageReference Include="Cdklabs.CdkNag" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Deutschtrainer.Infra.Tests" />
+  </ItemGroup>
+</Project>
