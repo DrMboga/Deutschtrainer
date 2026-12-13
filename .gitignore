@@ -1,2 +1,18 @@
 # macOS
 .DS_Store
+docs/Notes.md
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+artifacts/
+
+# CDK
+cdk.out/
+cdk.context.local.json
+
+# Node
+node_modules/
