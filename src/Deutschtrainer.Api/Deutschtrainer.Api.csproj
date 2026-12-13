@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- Lambda handler name = assembly name (executable assembly mode). Casing matters on Linux. -->
+    <AssemblyName>Deutschtrainer.Api</AssemblyName>
+    <RootNamespace>Deutschtrainer.Api</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" />
+  </ItemGroup>
+</Project>
