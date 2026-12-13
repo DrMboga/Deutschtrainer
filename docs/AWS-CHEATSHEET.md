@@ -142,12 +142,14 @@ aws budgets describe-budgets --account-id <ACCOUNT_ID>
 - The workflow calls **`sts:AssumeRoleWithWebIdentity`** with that token (the `aws-actions/configure-aws-credentials` action does this). AWS checks the signature against the registered OIDC provider and evaluates the trust policy's conditions:
   ```json
   "Condition": {
-    "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-    "StringEquals": { "token.actions.githubusercontent.com:sub": "repo:DrMboga@25281756/Deutschtrainer@1490054433:environment:dev" }
+    "StringEquals": {
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+      "token.actions.githubusercontent.com:sub": "repo:DrMboga@25281756/Deutschtrainer@1490054433:environment:dev"
+    }
   }
   ```
 - Result: credentials that expire after about 1 hour by default. **No access keys** in GitHub secrets that could leak.
-- ⚠️ The `sub` condition is the security boundary. A `StringLike` on `repo:*` would let *any* GitHub repo assume your role.
+- ⚠️ The `sub` condition is the security boundary. Use an exact `StringEquals`; a `StringLike` on `repo:*` would let *any* GitHub repo assume your role.
 
 #### CloudFormation
 - **Template** (JSON/YAML) → **Stack** (a deployed instance) → **Resources**.
