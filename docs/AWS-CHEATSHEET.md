@@ -125,6 +125,185 @@ aws logs tail /aws/lambda/<function-name> --follow  # live logs
 aws budgets describe-budgets --account-id <ACCOUNT_ID>
 ```
 
+### Phase 0 from scratch: everything that exists and how it fits together
+
+This section assumes no prior knowledge. It lists **every** thing Phase 0 created, in AWS and on GitHub, and then walks through what happens step by step when a PR is opened and when it is merged. `<acct>` stands for the 12-digit AWS account ID. It is deliberately not written in this public repo.
+
+#### Basic vocabulary (read this first)
+
+| Term | Plain meaning | Example from this project |
+|---|---|---|
+| **AWS account** | Your own isolated "tenant" in AWS, with its own resources and its own bill. Identified by a 12-digit number. | `<acct>` |
+| **Region** | A geographic location with its own copy of most services. Most resources live in exactly one region. | `eu-central-1` (Frankfurt). IAM and Budgets are *global* (not tied to a region). |
+| **Resource** | Anything you create: a role, a bucket, a Lambda function, a budget. | `deutschtrainer-github-deploy-dev` |
+| **ARN** (Amazon Resource Name) | The globally unique **address** of a resource. Like a full postal address, it says which service, which region, which account and which thing. It is an identifier, *not* a password: knowing an ARN gives you no access. | see the anatomy below |
+| **IAM** (Identity and Access Management) | The service that decides **who** may do **what** on **which** resource. | — |
+| **IAM role** | An identity with permissions but **no password and no keys**. Someone or something *assumes* (temporarily becomes) the role and gets short-lived credentials. Think of a hotel key card handed out at the desk for one stay. | `deutschtrainer-github-deploy-dev` |
+| **Policy** | A JSON document listing *allowed* or *denied* actions on resources. | "may call `sts:AssumeRole` on these 4 roles" |
+| **Trust policy** | The policy attached to a role that answers: **who is allowed to assume me?** | "GitHub Actions, but only for this repo in environment `dev`" |
+| **Permission policy** | The policy that answers: **what may I do once assumed?** | "may assume the CDK bootstrap roles" |
+| **STS** (Security Token Service) | The AWS service that hands out temporary credentials when a role is assumed. | `AssumeRoleWithWebIdentity` |
+| **Temporary credentials** | Access key + secret + session token that **expire** (here after 1 hour). Nothing to leak long-term. | what GitHub Actions gets |
+| **OIDC** (OpenID Connect) | A standard for one system (GitHub) to issue a signed "ID card" (a **JWT** token) that another system (AWS) can verify. | GitHub's token for each workflow job |
+| **JWT** | A signed JSON document: `header.payload.signature`. AWS checks the signature, then reads the *claims* (fields) in the payload. | claims `aud` and `sub` |
+| **CloudFormation (CFN)** | The AWS engine that creates, updates and deletes resources from a **template** (a JSON/YAML description). | — |
+| **Stack** | One deployed template. CFN tracks every resource in it and can roll it back or delete it as a unit. | `CDKToolkit`, `Deutschtrainer-Bootstrap`, `Deutschtrainer-dev-Api` |
+| **CDK** | Our C# code that *generates* CloudFormation templates (`cdk synth`) and asks CFN to deploy them (`cdk deploy`). | `infra/Deutschtrainer.Cdk` |
+| **Logical ID vs physical ID** | Logical ID = the name inside the template (`GitHubDeployDevRoleC366BFB8`). Physical ID = the real name in AWS (`deutschtrainer-github-deploy-dev`). | — |
+
+**Anatomy of an ARN**
+
+```
+arn : aws : iam : : <acct> : role/deutschtrainer-github-deploy-dev
+ │     │     │   │    │        └─ resource type / name
+ │     │     │   │    └────────── account ID
+ │     │     │   └─────────────── region (empty: IAM is global)
+ │     │     └─────────────────── service
+ │     └───────────────────────── partition (aws, aws-cn, aws-us-gov)
+ └─────────────────────────────── always "arn"
+
+arn:aws:lambda:eu-central-1:<acct>:function:deutschtrainer-dev-api   ← a regional resource has a region
+arn:aws:s3:::cdk-hnb659fds-assets-<acct>-eu-central-1               ← S3 bucket ARNs have neither region nor account
+```
+
+Special case you will see a lot: `arn:aws:iam::<acct>:root` in a trust policy does **not** mean "the root user". It means **"any identity in this account whose own permissions allow it"**. The account delegates the decision to IAM permissions.
+
+---
+
+#### What exists in AWS (3 stacks)
+
+There are three stacks, created in this order. Each has a different job and a different owner.
+
+| Stack | Created by | When | Purpose |
+|---|---|---|---|
+| `CDKToolkit` | you: `cdk bootstrap` | once per account + region | The infrastructure CDK itself needs in order to deploy anything: a place to upload code, and roles to deploy with. Generic, same in every CDK project. |
+| `Deutschtrainer-Bootstrap` | you: `cdk deploy Deutschtrainer-Bootstrap -c alertEmail=…` | once, and again when it changes | Account-level things for *this* project: lets GitHub log in to AWS, and the cost alert. Our code: `BootstrapStack.cs`. |
+| `Deutschtrainer-dev-Api` | GitHub Actions on merge to `main` | every merge | The actual application (the `/health` API). Our code: `ApiStack.cs`. |
+
+**Stack 1: `CDKToolkit`** (from `cdk bootstrap`; `hnb659fds` is CDK's default "qualifier", a fixed random-looking suffix that keeps names unique)
+
+| Resource (physical name) | Type | What it is for |
+|---|---|---|
+| `cdk-hnb659fds-assets-<acct>-eu-central-1` | S3 bucket | **Staging bucket.** `cdk deploy` uploads "file assets" here, e.g. the zipped Lambda code and the template. CloudFormation then reads the zip from here when it creates the Lambda function. |
+| (bucket policy on it) | S3 bucket policy | Forces HTTPS for every access to the bucket. |
+| `cdk-hnb659fds-container-assets-<acct>-eu-central-1` | ECR repository | Same idea for Docker images (container-based Lambdas). **Unused by us** so far; an empty repo costs nothing. |
+| `/cdk-bootstrap/hnb659fds/version` | SSM parameter | Records the bootstrap version (currently 34). Every CDK stack checks it at deploy time, so an outdated bootstrap fails early with a clear message. |
+| `cdk-hnb659fds-lookup-role-…` | IAM role | **Read-only.** Used by `cdk diff` and context lookups (e.g. "find the VPC called X"). Permissions: AWS-managed `ReadOnlyAccess` + an explicit **Deny** on `kms:Decrypt`, so it can list encrypted things but never read their contents (an explicit deny beats any allow). |
+| `cdk-hnb659fds-file-publishing-role-…` | IAM role | May **write to the staging bucket** only. Used to upload file assets. |
+| `cdk-hnb659fds-image-publishing-role-…` | IAM role | May **push to the ECR repo** only. Unused by us so far. |
+| `cdk-hnb659fds-deploy-role-…` | IAM role | **Talks to CloudFormation:** create change sets, execute them, read stack status, read the bootstrap version. Cannot itself create a Lambda or a role. Instead it *passes* the next role to CloudFormation. |
+| `cdk-hnb659fds-cfn-exec-role-…` | IAM role | The role **CloudFormation itself runs as** when it creates resources. Trust: only `cloudformation.amazonaws.com`, so no human or GitHub can assume it directly. Permissions: **`AdministratorAccess`** (the bootstrap default). |
+
+The four non-exec roles trust `arn:aws:iam::<acct>:root`, meaning any identity in the account that has permission to assume them. Our GitHub roles get exactly that permission, and nothing else.
+
+> ⚠️ **Honest security note.** Because `cfn-exec-role` is an admin, whoever can make CloudFormation deploy a template can create *anything* in the account, including new IAM roles. So the GitHub deploy role is effectively admin-via-CloudFormation. That is the CDK default and is acceptable here because only a job on `main` in environment `dev` can get it, and `main` is protected. Hardening for later: re-bootstrap with `--cloudformation-execution-policies <custom-policy-arn>` limited to the services we use, and/or a permissions boundary.
+
+**Stack 2: `Deutschtrainer-Bootstrap`** (our `BootstrapStack.cs`)
+
+| Resource (physical name) | Type | What it is for |
+|---|---|---|
+| `arn:aws:iam::<acct>:oidc-provider/token.actions.githubusercontent.com` | IAM OIDC identity provider | Tells AWS: "tokens signed by GitHub Actions are a valid way to log in here, if a role's trust policy agrees". Audience (`aud`) must be `sts.amazonaws.com`. On its own it grants **nothing**. |
+| `deutschtrainer-github-deploy-dev` | IAM role | **The role CI deploys with.** Trust: only tokens whose `sub` is exactly `repo:DrMboga@25281756/Deutschtrainer@1490054433:environment:dev`. Permission: `sts:AssumeRole` + `sts:TagSession` on 4 CDK roles (deploy, file-publishing, image-publishing, lookup). Max session 1 hour. |
+| its policy (`Deuts-GitHu-92Ky…`) | IAM policy | The permission policy above, attached to the role. |
+| `deutschtrainer-github-pr-diff` | IAM role | **The role PR checks use.** Trust: only `sub` = `repo:DrMboga@25281756/Deutschtrainer@1490054433:pull_request`. Permission: assume **only the lookup role**, so it can read but never deploy. |
+| its policy (`Deuts-GitHu-Co28…`) | IAM policy | The permission policy above. |
+| `deutschtrainer-monthly` | Budget | $5/month cost budget. Emails at 80% actual, 100% actual and 100% forecasted. The email address must be **verified** before alerts are delivered. |
+| (`CDKMetadata`) | CDK metadata | Anonymous CDK version info that CDK adds to every stack. Not a real AWS resource. |
+
+**Stack 3: `Deutschtrainer-dev-Api`** (our `ApiStack.cs`; created by the first merge)
+
+| Resource (logical ID) | Type | What it is for |
+|---|---|---|
+| `ApiLogGroup` → `/aws/lambda/deutschtrainer-dev-api` | CloudWatch log group | Where the Lambda's logs go. Retention 14 days; the default would be "never expire" and slowly cost money. |
+| `ApiFunctionRole` | IAM role | **Execution role**: the identity the Lambda *runs as*. Trust: `lambda.amazonaws.com`. |
+| `ApiFunctionRole/DefaultPolicy` | IAM policy | Lets the function write to *its own* log group only. Later phases add DynamoDB, Bedrock and other permissions here. |
+| `ApiFunction` → `deutschtrainer-dev-api` | Lambda function | Our ASP.NET Core API. .NET 10, ARM64, 1024 MB, 15 s timeout. The code comes from the zip in the staging bucket. |
+| `HttpApiAccessLogs` | CloudWatch log group | One JSON line per HTTP request (who, which route, status, latency). Retention 14 days. |
+| `HttpApi` → `deutschtrainer-dev-api` | API Gateway HTTP API | The public HTTPS front door: `https://<api-id>.execute-api.eu-central-1.amazonaws.com`. |
+| `HttpApi/DefaultRoute` | API Gateway route | `$default` = "every path and method". ASP.NET Core does the real routing inside the Lambda. |
+| `HttpApi/DefaultRoute/ApiIntegration` | API Gateway integration | Connects the route to the Lambda ("proxy" integration, payload format 2.0). |
+| `…/ApiIntegration-Permission` | Lambda permission | A **resource-based policy on the function**: "API Gateway, from this API only, may invoke me". Without it API Gateway gets 500 errors. |
+| `DefaultStage` → `$default` | API Gateway stage | The deployed version of the API, auto-deployed, with access logging and throttling (20 requests/s, burst 40). |
+| (`BootstrapVersion` parameter) | CFN parameter | Reads the SSM version parameter from stack 1 and fails the deploy if the bootstrap is too old. |
+
+---
+
+#### What exists on GitHub
+
+| Thing | Where to find it | What it is / why |
+|---|---|---|
+| `.github/workflows/pr.yml` | repo files | Workflow **PR**. Runs on every pull request to `main`. Two jobs: `build-test`, then `cdk-diff`. |
+| `.github/workflows/main.yml` | repo files | Workflow **Deploy dev**. Runs on every push to `main` (a merge is a push) or by hand (*Run workflow*). One job: `deploy-dev`. |
+| Environment **`dev`** | Settings → Environments | A named deployment target. A job that says `environment: dev` (1) may only run from the branches allowed by **deployment branch policy** (here: `main` only), (2) gets the environment's secrets, and (3) causes GitHub's OIDC token to say `…:environment:dev` in its `sub`. Optionally it can require a human approval click. |
+| Secret **`AWS_DEPLOY_ROLE_ARN`** | Settings → Environments → `dev` → Environment secrets | Value: `arn:aws:iam::<acct>:role/deutschtrainer-github-deploy-dev`, i.e. **just the address of the role** to assume. It is not a password: without a valid GitHub OIDC token from the right repo and environment, the ARN is useless. It is stored as a *secret* only to keep the account ID out of this public repo. Only jobs in environment `dev` can read it. |
+| Secret **`AWS_PR_ROLE_ARN`** | Settings → Secrets and variables → Actions → Repository secrets | `arn:aws:iam::<acct>:role/deutschtrainer-github-pr-diff`. Readable by any workflow in the repo, but fork PRs get neither secrets nor OIDC tokens. |
+| How secrets are stored | — | Encrypted by GitHub (libsodium sealed box). Write-only in the UI: nobody can read a value back, only replace it. In logs GitHub masks the value as `***`. |
+| Branch protection on `main` | Settings → Branches | Changes must come through a PR. Checks `build-test` and `cdk-diff` must pass on an up-to-date branch. No force-push, no deletion. Admins may bypass in an emergency (`enforce_admins` off). |
+| Actions → General settings | Settings → Actions → General | Workflow token is **read-only** by default (jobs request extra rights explicitly). Fork PRs from first-time contributors need approval before they run. |
+| OIDC subject format | API only: `gh api repos/DrMboga/Deutschtrainer/actions/oidc/customization/sub` | GitHub uses **immutable** subjects: `repo:DrMboga@25281756/Deutschtrainer@1490054433:…`. The numbers are the owner and repo IDs, so a deleted and re-created repo with the same name gets different IDs and can't use our roles. |
+
+**Not stored anywhere on GitHub:** AWS access keys (there are none), the account ID in plain text, the budget email.
+
+---
+
+#### How it works: a pull request (`pr.yml`)
+
+1. You push a branch and open a PR. GitHub starts **`build-test`** on a fresh Ubuntu VM (a "runner"): `dotnet build`, then `dotnet test` (API tests + CDK assertion tests). No AWS involved.
+2. **`cdk-diff`** starts. Its `permissions: id-token: write` lets the job ask GitHub for an **OIDC token** (a JWT) containing, among others:
+   - `iss` (issuer) = `https://token.actions.githubusercontent.com`
+   - `aud` (audience) = `sts.amazonaws.com`
+   - `sub` (subject) = `repo:DrMboga@25281756/Deutschtrainer@1490054433:pull_request`
+3. `aws-actions/configure-aws-credentials` sends that token plus the role ARN from `AWS_PR_ROLE_ARN` to **STS** (`AssumeRoleWithWebIdentity`).
+4. STS checks:
+   1. Is the signature valid for the registered OIDC provider? ✔
+   2. Does the trust policy of `deutschtrainer-github-pr-diff` match `aud` and `sub` exactly? ✔
+5. STS returns 1-hour temporary credentials for `deutschtrainer-github-pr-diff`.
+6. `cdk synth` runs our C# and generates the template. cdk-nag fails the job on any security finding.
+7. `cdk diff --method=template`: the CLI assumes **`cdk-…-lookup-role`** (allowed by the PR role's permission policy), downloads the currently deployed template and compares it with the new one.
+8. The workflow redacts the account ID and posts the diff as a **PR comment**.
+9. Both checks green → branch protection allows the merge.
+
+#### How it works: a merge (`main.yml`)
+
+1. Merge = a push to `main` → **Deploy dev** starts. The job declares `environment: dev`, so GitHub checks the deployment branch policy (`main` ✔) and releases the `AWS_DEPLOY_ROLE_ARN` secret to the job.
+2. Build and test again. Then `dotnet publish -r linux-arm64` puts the Lambda files into `artifacts/api`.
+3. OIDC login as above, but the token's `sub` now ends in **`:environment:dev`**, so only `deutschtrainer-github-deploy-dev` accepts it.
+4. `cdk deploy Deutschtrainer-dev-Api` performs a **chain of role assumptions**. Each hop is narrower or more specialised:
+
+```
+GitHub job (OIDC token, sub=…:environment:dev)
+   │  sts:AssumeRoleWithWebIdentity
+   ▼
+deutschtrainer-github-deploy-dev          may only assume the CDK roles below
+   │  sts:AssumeRole
+   ├──▶ cdk-…-file-publishing-role        uploads the Lambda zip to the staging S3 bucket
+   └──▶ cdk-…-deploy-role                 creates + executes a CloudFormation change set,
+          │  iam:PassRole                  passing cfn-exec-role to CloudFormation
+          ▼
+        CloudFormation service
+          │  acts as
+          ▼
+        cdk-…-cfn-exec-role               actually creates the Lambda, API, log groups, roles…
+```
+
+5. CloudFormation creates the resources of stack 3 in dependency order, e.g. the role before the function, and the function before the permission. If any one fails, it **rolls back** everything it created in this deploy.
+6. The CDK CLI writes the stack outputs (`ApiUrl`, `FunctionName`) to `cdk-outputs.json`.
+7. **Smoke test:** `curl $ApiUrl/health`. The first call wakes a fresh Lambda (cold start, about 1–2 s for .NET); `curl` retries up to 5 times. Green = Phase 0 done.
+
+**At runtime** (any request, unrelated to CI): client → API Gateway `$default` stage (throttle check, access log line) → `$default` route → Lambda integration → API Gateway invokes the function (allowed by the Lambda permission) → the function runs as `ApiFunctionRole` → ASP.NET Core matches `/health` → the response flows back. The Lambda's own logs go to `/aws/lambda/deutschtrainer-dev-api`.
+
+#### Where to look
+
+| Want to see | AWS console / GitHub | CLI |
+|---|---|---|
+| Stacks and their resources | CloudFormation → Stacks → *stack* → Resources / Events / Template / Outputs | `aws cloudformation list-stack-resources --stack-name <name>` |
+| A role's trust and permissions | IAM → Roles → *role* → Trust relationships / Permissions | `aws iam get-role --role-name <name>` |
+| Who assumed what, and why it was denied | CloudTrail → Event history → event name `AssumeRoleWithWebIdentity` / `AssumeRole` (region eu-central-1) | `aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity` |
+| Uploaded Lambda zips | S3 → `cdk-hnb659fds-assets-…` | `aws s3 ls s3://cdk-hnb659fds-assets-<acct>-eu-central-1` |
+| Workflow runs and logs | GitHub → Actions | `gh run list`, `gh run view <id> --log` |
+| Lambda logs (live) | CloudWatch → Log groups → `/aws/lambda/deutschtrainer-dev-api` | `aws logs tail /aws/lambda/deutschtrainer-dev-api --follow` |
+| Cost | Billing → Budgets / Cost Explorer | `aws budgets describe-budgets --account-id <acct>` |
+
 ### Services touched — theory cards
 
 #### IAM (Identity and Access Management)
