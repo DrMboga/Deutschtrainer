@@ -1,0 +1,17 @@
+{
+  "app": "dotnet run --project Deutschtrainer.Cdk.csproj",
+  "watch": {
+    "include": ["**"],
+    "exclude": ["README.md", "cdk*.json", "bin", "obj"]
+  },
+  "context": {
+    "stage": "dev",
+    "githubSubjectPrefix": "repo:DrMboga@25281756/Deutschtrainer@1490054433",
+    "apiAssetPath": "../../artifacts/api",
+    "@aws-cdk/aws-iam:minimizePolicies": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:target-partitions": ["aws"],
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/aws-lambda:useCdkManagedLogGroup": true
+  }
+}

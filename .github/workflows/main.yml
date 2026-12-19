@@ -1,0 +1,60 @@
+name: Deploy dev
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false   # never interrupt a CloudFormation update halfway
+
+env:
+  AWS_REGION: eu-central-1
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  deploy-dev:
+    runs-on: ubuntu-latest
+    environment: dev          # OIDC sub = repo:DrMboga/Deutschtrainer:environment:dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: npm install -g aws-cdk@2
+
+      - run: dotnet build -c Release
+      - run: dotnet test --no-build -c Release
+
+      - name: Publish API (linux-arm64, framework-dependent)
+        run: dotnet publish src/Deutschtrainer.Api -c Release -r linux-arm64 --self-contained false -o artifacts/api
+
+      - name: AWS credentials (deploy role)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          mask-aws-account-id: true   # public repo: keep the account ID out of logs
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: cdk deploy
+        working-directory: infra/Deutschtrainer.Cdk
+        run: cdk deploy Deutschtrainer-dev-Api -c stage=dev --require-approval never --outputs-file ../../cdk-outputs.json
+
+      - name: Smoke test /health
+        run: |
+          url=$(jq -r '."Deutschtrainer-dev-Api".ApiUrl' cdk-outputs.json)
+          echo "API: $url"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$url/health"
+          echo
+          echo "### ✅ dev deployed: $url/health" >> "$GITHUB_STEP_SUMMARY"

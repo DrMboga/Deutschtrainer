@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/infra/">
+    <Project Path="infra/Deutschtrainer.Cdk/Deutschtrainer.Cdk.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Deutschtrainer.Api/Deutschtrainer.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Deutschtrainer.Api.Tests/Deutschtrainer.Api.Tests.csproj" />
+    <Project Path="tests/Deutschtrainer.Infra.Tests/Deutschtrainer.Infra.Tests.csproj" />
+  </Folder>
+</Solution>
