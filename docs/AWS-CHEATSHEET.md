@@ -304,6 +304,176 @@ deutschtrainer-github-deploy-dev          may only assume the CDK roles below
 | Lambda logs (live) | CloudWatch → Log groups → `/aws/lambda/deutschtrainer-dev-api` | `aws logs tail /aws/lambda/deutschtrainer-dev-api --follow` |
 | Cost | Billing → Budgets / Cost Explorer | `aws budgets describe-budgets --account-id <acct>` |
 
+### The CDK project (`infra/Deutschtrainer.Cdk`) explained
+
+#### What kind of program this is
+- It's a plain **.NET console app** (`<OutputType>Exe</OutputType>`). It never talks to AWS itself. Its only job is to **describe** the infrastructure and write that description out as CloudFormation templates.
+- You never start it directly. The **CDK CLI** (`cdk synth`, `cdk diff`, `cdk deploy`) reads `cdk.json`, finds `"app": "dotnet run --project Deutschtrainer.Cdk.csproj"`, and runs that command. The CLI passes context (`-c stage=dev`) and the account (`CDK_DEFAULT_ACCOUNT`) in through environment variables.
+- When `Program.cs` reaches `app.Synth()`, it writes everything to the **`cdk.out/`** folder: one `*.template.json` per stack, a `manifest.json`, `*.assets.json` (which files to upload), and a copy of the Lambda folder (`asset.<hash>/`). Then the C# program exits.
+- **Only the CLI talks to AWS.** For `deploy` it uploads the assets and hands the templates to CloudFormation (see "How it works: a merge" above).
+
+```
+cdk deploy ─▶ dotnet run (Program.cs) ─▶ builds construct tree ─▶ app.Synth() ─▶ cdk.out/*.template.json
+     │                                                                                   │
+     └────────────── CLI uploads assets, calls CloudFormation with the template ◀────────┘
+```
+
+**Behind the scenes: jsii.** CDK is written in TypeScript. The NuGet package `Amazon.CDK.Lib` is a generated C# "remote control" for it. Every `new Role(...)` in C# sends a message to a hidden **Node.js** process, where the real TypeScript object is created. That's why:
+- the CDK needs **Node** installed even for a C# project;
+- the first synth takes several seconds (Node start-up);
+- a C# class that merely *implements* a CDK interface may not reach the TypeScript side (the "jsii trap" in the gotchas section);
+- some log lines say `Amazon.JSII.Runtime…`.
+
+#### Files
+
+| File | Role |
+|---|---|
+| `Deutschtrainer.Cdk.csproj` | Project file. Packages: `Amazon.CDK.Lib` (all AWS constructs in one package), `Constructs` (the base construct-tree library), `Cdklabs.CdkNag` (security rules). Versions are pinned centrally in `/Directory.Packages.props`. |
+| `cdk.json` | Tells the CLI how to run the app (`"app"`), and holds **context**: our settings plus CDK **feature flags**. |
+| `Program.cs` | Entry point: creates the app, reads settings, creates the stacks, adds tags and cdk-nag, synthesises. |
+| `Stacks.cs` | Constants: region, stack names, the bootstrap qualifier `hnb659fds`. One place to change them. |
+| `BootstrapStack.cs` | Stack 2: OIDC provider, two GitHub roles, budget. |
+| `ApiStack.cs` | Stack 3: log groups, execution role, Lambda, HTTP API, stage. |
+| `cdk.out/` (generated, git-ignored) | The output of synth. Open `Deutschtrainer-dev-Api.template.json` to see exactly what CloudFormation receives. |
+
+**`cdk.json` context, line by line**
+
+| Key | Value | Used for |
+|---|---|---|
+| `stage` | `dev` | Default for `-c stage=…`. Becomes part of the stack name and resource names (`Deutschtrainer-dev-Api`, `deutschtrainer-dev-api`). |
+| `githubSubjectPrefix` | `repo:DrMboga@25281756/Deutschtrainer@1490054433` | The OIDC `sub` prefix the GitHub roles trust. |
+| `apiAssetPath` | `../../artifacts/api` | Folder with the published Lambda code (produced by `dotnet publish`). |
+| `@aws-cdk/...` keys | `true` | **Feature flags.** They switch on newer, safer CDK defaults that can't be the default for old projects without breaking them. Examples: `aws-iam:minimizePolicies` merges similar policy statements; `core:checkSecretUsage` stops a secret from being accidentally written into a template in plain text. |
+| `alertEmail` | *(not in the file on purpose)* | Passed only on the command line (`-c alertEmail=…`), so it never lands in git. |
+
+#### Core concept: the construct tree
+
+Everything in CDK is a **construct**. Every constructor has the same three arguments:
+
+```csharp
+new Role(this, "ApiFunctionRole", new RoleProps { ... });
+//       │     │                  └─ props: the settings
+//       │     └─ id: a name, unique among its siblings
+//       └─ scope: the parent construct ("this" = the stack we're in)
+```
+
+The constructs form a **tree**. A construct's **path** is its ids from the root, joined with `/`. CloudFormation's **logical ID** is derived from the path plus a hash: `ApiFunctionRole` → `ApiFunctionRoleF04A0202`.
+
+```
+App
+├── Deutschtrainer-Bootstrap                 (Stack)
+│   ├── GitHubOidcProvider                    (CfnOIDCProvider)
+│   ├── GitHubDeployDevRole                   (Role)
+│   │   └── DefaultPolicy                     (Policy, created by AddToPolicy)
+│   ├── GitHubPrDiffRole                      (Role)
+│   │   └── DefaultPolicy
+│   ├── MonthlyCostBudget                     (CfnBudget)
+│   └── DeployRoleArn, PrDiffRoleArn          (CfnOutput)
+└── Deutschtrainer-dev-Api                   (Stack)
+    ├── ApiLogGroup                           (LogGroup)
+    ├── ApiFunctionRole                       (Role)
+    │   └── DefaultPolicy
+    ├── ApiFunction                           (Function)
+    ├── HttpApiAccessLogs                     (LogGroup)
+    ├── HttpApi                               (HttpApi)
+    │   └── DefaultRoute                      (HttpRoute, created by DefaultIntegration)
+    │       ├── ApiIntegration                (integration)
+    │       └── ApiIntegration-Permission     (Lambda permission)
+    ├── DefaultStage                          (HttpStage)
+    └── ApiUrl, FunctionName                  (CfnOutput)
+```
+
+Important: if you **rename an id**, the logical ID changes, and CloudFormation treats it as "delete the old resource, create a new one". Harmless for a log group; painful for a database. Ids are effectively permanent once deployed.
+
+Each L2 keeps its underlying L1 as a child called `Resource`, so the full path of the Lambda resource is `Deutschtrainer-dev-Api/ApiFunction/Resource`. You can see these paths in the template under `Metadata → aws:cdk:path`, and in the console: CloudFormation → Resources → *Logical ID* maps back to the code this way.
+
+**Construct levels** (you'll see both in our code):
+- **L1** = classes named `Cfn…` (`CfnOIDCProvider`, `CfnBudget`, `CfnStage`). A 1:1 copy of a CloudFormation resource type, no defaults, no helpers. Property names match the CloudFormation docs.
+- **L2** = friendly classes (`Role`, `Function`, `LogGroup`, `HttpApi`). They pick safe defaults, offer methods like `AddToPolicy`, and often create **several** CloudFormation resources for you. Every L2 has its L1 inside, reachable via `.Node.DefaultChild`. We use that once, as an "escape hatch", for the stage's access logs.
+
+**Tokens.** Many values don't exist yet when C# runs: `logGroup.LogGroupArn`, `Function.FunctionName`, `Aws.ACCOUNT_ID`. CDK hands you a placeholder string (it looks like `${Token[TOKEN.123]}`), and at synth time writes it into the template as a CloudFormation function (`Fn::GetAtt`, `Ref`, `${AWS::AccountId}`). CloudFormation fills in the real value during deployment. So **don't** do string logic on such values in C# (e.g. `if (arn.StartsWith(...))`); it will see the placeholder, not the ARN.
+
+#### `Program.cs` explained
+
+| Line | Code | What it does and why |
+|---|---|---|
+| 5 | `var app = new App();` | The **root** of the construct tree. On creation it reads context from `cdk.json` and from `-c` arguments (which the CLI passes via an environment variable). |
+| 7 | `string? Ctx(string key) => app.Node.TryGetContext(key) as string;` | Small helper. `app.Node` is the tree node of the app; `TryGetContext` returns a context value or `null`. |
+| 9–10 | `stage`, `githubSubjectPrefix` | Required settings. Missing → throw immediately with a clear message, instead of a strange error later. |
+| 14–18 | `new Amazon.CDK.Environment { Account, Region }` | The **target** of the stacks: which account and region. `Account` comes from `CDK_DEFAULT_ACCOUNT`, which the CLI sets from whatever credentials are active (your SSO profile, or the GitHub OIDC role). So the account ID is never written in the repo. Fully qualified name, because `System.Environment` has the same name. |
+| 23–33 | `if (alertEmail is not null) new BootstrapStack(...)` | Creates stack 2 **only** when `-c alertEmail=…` is given, i.e. only when you deploy it by hand. CI never passes it, so CI never even sees that stack and cannot change it. |
+| 26 | `new BootstrapStack(app, Stacks.Bootstrap, props)` | Scope = `app`, id = `"Deutschtrainer-Bootstrap"` (which becomes the stack name). `Props` carries `Env`, `Description` and our own settings. |
+| 35–41 | `new ApiStack(app, Stacks.Api(stage), ...)` | Stack 3, named `Deutschtrainer-<stage>-Api`. Later `-c stage=prod` creates a second, independent copy. |
+| 43 | `Tags.Of(app).Add("project", "deutschtrainer")` | `Tags.Of(scope)` walks the whole tree under the scope and tags **every** taggable resource. Useful in Cost Explorer ("cost by tag") once the tag is activated in Billing. |
+| 45 | `Validations.Of(app).AddPlugins(new AwsSolutionsChecks(app, ...))` | Registers **cdk-nag** (the AWS Solutions rule pack) as a validation plugin for the whole app. During synth it checks every resource against about 100 security rules. Any finding not explicitly acknowledged → synth fails → CI fails. `Verbose = true` prints the full explanation of each rule. |
+| 47 | `app.Synth();` | Runs validation and writes `cdk.out/`. Without this line the CLI would get nothing. |
+
+**Objects used, in one place:**
+
+| Object / class | Package / namespace | Purpose |
+|---|---|---|
+| `App` | `Amazon.CDK` | Root of the tree; context; `Synth()`. |
+| `Stack` (base of our stacks) | `Amazon.CDK` | One CloudFormation stack = one template. |
+| `StackProps` (base of our props) | `Amazon.CDK` | `Env`, `Description`, tags, and so on. We subclass it to add our own settings. |
+| `Amazon.CDK.Environment` | `Amazon.CDK` | Account + region target. |
+| `Construct`, `IConstruct` | `Constructs` | Base type of everything in the tree; `.Node` gives tree access. |
+| `Tags` | `Amazon.CDK` | Tag everything under a scope. |
+| `Validations`, `Acknowledgment` | `Amazon.CDK` | Plug in validators; acknowledge (suppress) a specific finding with a written reason. |
+| `AwsSolutionsChecks`, `NagPackProps` | `Cdklabs.CdkNag` | The cdk-nag rule pack and its options. |
+
+#### Code → AWS resource map
+
+**`BootstrapStack.cs` → stack `Deutschtrainer-Bootstrap`**
+
+| Code (file:line) | CDK class (level) | CloudFormation resource it produces | AWS thing |
+|---|---|---|---|
+| `BootstrapStack.cs:40` `new CfnOIDCProvider(...)` | L1 | `AWS::IAM::OIDCProvider` | GitHub OIDC identity provider |
+| `BootstrapStack.cs:47` → `GitHubRole(...)` → `:92` `new Role(...)` | L2 | `AWS::IAM::Role` | `deutschtrainer-github-deploy-dev` |
+| `BootstrapStack.cs:82` `new WebIdentityPrincipal(provider.AttrArn, conditions)` | helper (no resource) | becomes the role's **trust policy** (`AssumeRolePolicyDocument`, action `sts:AssumeRoleWithWebIdentity`) | "who may assume me" |
+| `BootstrapStack.cs:101` `role.AddToPolicy(new PolicyStatement(...))` | L2 method | `AWS::IAM::Policy` (`…/DefaultPolicy`), created automatically on first call | the **permission policy**: assume the CDK roles |
+| `BootstrapStack.cs:105–107` `Resources = cdkRoles.Select(...)` | tokens `Aws.PARTITION`, `Aws.ACCOUNT_ID`, `Aws.REGION` | ARNs written as `arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-…` | exact role ARNs, no wildcards |
+| `BootstrapStack.cs:53` second `GitHubRole(...)` | L2 | `AWS::IAM::Role` + `AWS::IAM::Policy` | `deutschtrainer-github-pr-diff` (lookup role only) |
+| `BootstrapStack.cs:58` `new CfnBudget(...)` | L1 (Budgets has no L2) | `AWS::Budgets::Budget` | `deutschtrainer-monthly` |
+| `BootstrapStack.cs:113` `Alert(...)` | helper building L1 property objects | the budget's `NotificationsWithSubscribers` | the 3 email alerts |
+| `BootstrapStack.cs:75–76` `new CfnOutput(...)` | L1 | template `Outputs` section (not a resource) | role ARNs shown after deploy |
+
+**`ApiStack.cs` → stack `Deutschtrainer-<stage>-Api`**
+
+| Code (file:line) | CDK class (level) | CloudFormation resource it produces | AWS thing |
+|---|---|---|---|
+| `ApiStack.cs:29` `new LogGroup(... "ApiLogGroup" ...)` | L2 | `AWS::Logs::LogGroup` | `/aws/lambda/deutschtrainer-dev-api`, 14 days. `RemovalPolicy.DESTROY` = delete the logs when the stack is deleted. |
+| `ApiStack.cs:37` `new Role(... ServicePrincipal("lambda.amazonaws.com") ...)` | L2 | `AWS::IAM::Role` | the Lambda **execution role** |
+| `ApiStack.cs:42` `role.AddToPolicy(...)` | L2 method | `AWS::IAM::Policy` (`ApiFunctionRole/DefaultPolicy`) | "write to my own log group" |
+| `ApiStack.cs:48` `Validations.Of(role).Acknowledge(...)` | — (no resource) | nothing in the template | documented exception for cdk-nag rule IAM5 (the `log-stream:*` wildcard) |
+| `ApiStack.cs:54` `new Function(...)` | L2 | `AWS::Lambda::Function` | `deutschtrainer-dev-api` |
+| `ApiStack.cs:61` `Code.FromAsset(props.ApiAssetPath)` | asset (no resource) | the folder is zipped into `cdk.out/asset.<hash>`, uploaded to the staging bucket, and the function's `Code` points to `S3Bucket` + `S3Key` | the code inside the Lambda |
+| `ApiStack.cs:73` `new LogGroup(... "HttpApiAccessLogs" ...)` | L2 | `AWS::Logs::LogGroup` | access logs, 14 days |
+| `ApiStack.cs:80` `new HttpApi(...)` | L2 | `AWS::ApiGatewayV2::Api` | `deutschtrainer-dev-api` HTTP API |
+| `ApiStack.cs:83` `DefaultIntegration = new HttpLambdaIntegration(...)` | L2 | **three** resources: `AWS::ApiGatewayV2::Route` (`$default`), `AWS::ApiGatewayV2::Integration`, `AWS::Lambda::Permission` | catch-all route → Lambda, plus "API Gateway may invoke this function" |
+| `ApiStack.cs:84` `CreateDefaultStage = false` | — | (prevents an automatic stage) | we create our own stage on the next line, with throttling and logs |
+| `ApiStack.cs:86` `new HttpStage(...)` | L2 | `AWS::ApiGatewayV2::Stage` | `$default` stage, auto-deploy, throttling 20/40 |
+| `ApiStack.cs:96–101` `(CfnStage)stage.Node.DefaultChild` + `AccessLogSettings` | L1 escape hatch | sets `AccessLogSettings` on that same stage resource | access logging (destination + JSON format) |
+| `ApiStack.cs:103–110` `Validations.Of(route).Acknowledge(...)` | — | nothing | documented exception for APIG4 ("no authorizer", until Cognito arrives in Phase 2) |
+| `ApiStack.cs:112–113` `new CfnOutput(...)` | L1 | `Outputs`: `ApiUrl`, `FunctionName` | read by the smoke test in `main.yml` |
+| `ApiStack.cs:117` `AccessLogFormat` constant | plain C# | the `Format` string in the stage | what each access-log line looks like |
+| *(automatic)* | added by CDK | `BootstrapVersion` parameter + `CheckBootstrapVersion` rule; `AWS::CDK::Metadata` | fails the deploy early if the account's bootstrap is too old |
+
+**Rule of thumb:** one L1 = one resource. One L2 = one *or more* resources. To see exactly what you got, read `cdk.out/<stack>.template.json`, or run `cdk synth <stack>`, which prints it as YAML.
+
+#### How the code is tested (`tests/Deutschtrainer.Infra.Tests`)
+- `StackFixture` builds both stacks once with a fake account (`123456789012`) and a dummy asset folder, applies cdk-nag, and synthesises. If cdk-nag finds anything, every test fails.
+- `Template.FromStack(stack)` gives the generated template as an object. Assertions then check it like a unit test checks a return value:
+  - `HasResourceProperties("AWS::Lambda::Function", {...})`: a resource with these properties exists.
+  - `ResourceCountIs("AWS::Budgets::Budget", 1)`: exactly one.
+  - `Match.ObjectLike(...)`: partial match, so the remaining properties don't matter.
+- These tests never contact AWS. They run in CI on every PR, in about 35 seconds (mostly Node start-up).
+
+#### Changing infrastructure: the workflow
+1. Edit a stack class (for example, add a DynamoDB table to a new `DataStack.cs`).
+2. Add or adjust a test in `Infra.Tests`. Run `dotnet test`.
+3. Locally: `dotnet publish …` then `cdk synth` (cdk-nag) and `cdk diff` to see what would change in AWS.
+4. Open a PR → CI posts the same diff → merge → CI deploys.
+
 ### Services touched — theory cards
 
 #### IAM (Identity and Access Management)
