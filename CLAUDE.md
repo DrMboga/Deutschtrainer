@@ -84,7 +84,7 @@ npx playwright test                           # e2e against dev
 - Never run `cdk deploy` against `prod`. Prod deploys happen only through the release pipeline.
 
 ## Phases (see SPEC §8 for details)
-- [ ] **Phase 0 — Foundations:** solution skeleton; CDK app with `dev` stage; GitHub OIDC role (bootstrap stack); GitHub Actions PR + main workflows; AWS Budgets alert at $5.
+- [x] **Phase 0 — Foundations:** solution skeleton; CDK app with `dev` stage; GitHub OIDC role (bootstrap stack); GitHub Actions PR + main workflows; AWS Budgets alert at $5.
   *Done when:* a merged PR deploys a health-check API to `dev`.
 - [ ] **Phase 1 — Grammar core:** FSRS in Domain; conjugation tables (können, müssen, dürfen, sollen, wollen, mögen, haben, sein, werden × 6 persons × Präsens/Präteritum, plus möchten × 6 persons × Präsens) and case tables; skill seeding; `/review/queue` + `/review/answer`; rating from correctness + latency; template exercises; minimal PWA review screen.
   *Done when:* all 114 CONJ skills can be reviewed on the iPhone and Domain coverage is ≥ 90%.

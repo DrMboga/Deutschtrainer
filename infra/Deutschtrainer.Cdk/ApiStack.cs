@@ -39,12 +39,10 @@ public sealed class ApiStack : Stack
             AssumedBy = new ServicePrincipal("lambda.amazonaws.com"),
             Description = $"Execution role of {name}",
         });
-        role.AddToPolicy(new PolicyStatement(new PolicyStatementProps
-        {
-            Sid = "WriteOwnLogs",
-            Actions = ["logs:CreateLogStream", "logs:PutLogEvents"],
-            Resources = [$"{logGroup.LogGroupArn}:log-stream:*"],
-        }));
+        // logs:CreateLogStream + logs:PutLogEvents on this log group only.
+        // Don't hand-build the ARN: the CloudFormation Arn attribute of a log group already ends in ":*",
+        // so "{LogGroupArn}:log-stream:*" matches nothing and every log write is silently denied.
+        logGroup.GrantWrite(role);
         Validations.Of(role).Acknowledge(new Acknowledgment
         {
             Id = "AwsSolutions-IAM5",
