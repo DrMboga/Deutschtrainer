@@ -90,7 +90,9 @@ Step-by-step instructions: [SETUP-AWS.md](SETUP-AWS.md).
 
 ---
 
-## Phase 0 — Foundations 🟡
+## Phase 0 — Foundations ✅
+
+Done 2026-12-21: PR #2 merged, `Deploy dev` created `Deutschtrainer-dev-Api` through the OIDC deploy role in about 1 minute, and the smoke test got `200 {"status":"ok"}` from `/health` (first call: cold start, 741 ms integration latency).
 
 ### What we build
 1. A .NET solution with an ASP.NET Core Minimal API that has one endpoint, `GET /health`.
@@ -109,7 +111,7 @@ Step-by-step instructions: [SETUP-AWS.md](SETUP-AWS.md).
 | 2 | `cdk bootstrap aws://<ACCOUNT_ID>/eu-central-1` ✅ 2026-12-13 | you, once per account+region | the `CDKToolkit` stack: S3 asset bucket, ECR repo, 5 `cdk-hnb659fds-*` IAM roles, SSM version parameter |
 | 3 | `cdk deploy Deutschtrainer-Bootstrap -c alertEmail=<email>` ✅ 2026-12-13 | you, once (and whenever it changes) | IAM OIDC provider for GitHub, roles `deutschtrainer-github-deploy-dev` (sub `environment:dev`) and `deutschtrainer-github-pr-diff` (sub `pull_request`, lookup role only), and the $5 budget |
 | 4 | Role ARNs into GitHub **secrets** (`AWS_DEPLOY_ROLE_ARN` on environment `dev`, `AWS_PR_ROLE_ARN` on the repo); environment `dev` deployable from `main` only; branch protection on `main` ✅ 2026-12-13 | Claude via `gh` | — |
-| 5 | Merge a PR | GitHub Actions | `Deutschtrainer-dev-Api` stack: Lambda, HTTP API, log group, IAM execution role |
+| 5 | Merge a PR ✅ 2026-12-21 | GitHub Actions | `Deutschtrainer-dev-Api` stack: Lambda, HTTP API, log group, IAM execution role |
 | 6 | ✅ Budget alert (part of step 3: account-level, so it lives in the hand-deployed bootstrap stack and the email never goes to GitHub) | you, with step 3 | `AWS::Budgets::Budget` + email subscriber |
 
 Why steps 2–3 run by hand: it's a **chicken-and-egg** problem. GitHub can't deploy the role that allows GitHub to deploy. Every real company has this "bootstrap" or "landing zone" step that a human runs with admin rights once. After that, humans only deploy through the pipeline.
@@ -443,19 +445,19 @@ Each L2 keeps its underlying L1 as a child called `Resource`, so the full path o
 |---|---|---|---|
 | `ApiStack.cs:29` `new LogGroup(... "ApiLogGroup" ...)` | L2 | `AWS::Logs::LogGroup` | `/aws/lambda/deutschtrainer-dev-api`, 14 days. `RemovalPolicy.DESTROY` = delete the logs when the stack is deleted. |
 | `ApiStack.cs:37` `new Role(... ServicePrincipal("lambda.amazonaws.com") ...)` | L2 | `AWS::IAM::Role` | the Lambda **execution role** |
-| `ApiStack.cs:42` `role.AddToPolicy(...)` | L2 method | `AWS::IAM::Policy` (`ApiFunctionRole/DefaultPolicy`) | "write to my own log group" |
-| `ApiStack.cs:48` `Validations.Of(role).Acknowledge(...)` | — (no resource) | nothing in the template | documented exception for cdk-nag rule IAM5 (the `log-stream:*` wildcard) |
-| `ApiStack.cs:54` `new Function(...)` | L2 | `AWS::Lambda::Function` | `deutschtrainer-dev-api` |
-| `ApiStack.cs:61` `Code.FromAsset(props.ApiAssetPath)` | asset (no resource) | the folder is zipped into `cdk.out/asset.<hash>`, uploaded to the staging bucket, and the function's `Code` points to `S3Bucket` + `S3Key` | the code inside the Lambda |
-| `ApiStack.cs:73` `new LogGroup(... "HttpApiAccessLogs" ...)` | L2 | `AWS::Logs::LogGroup` | access logs, 14 days |
-| `ApiStack.cs:80` `new HttpApi(...)` | L2 | `AWS::ApiGatewayV2::Api` | `deutschtrainer-dev-api` HTTP API |
-| `ApiStack.cs:83` `DefaultIntegration = new HttpLambdaIntegration(...)` | L2 | **three** resources: `AWS::ApiGatewayV2::Route` (`$default`), `AWS::ApiGatewayV2::Integration`, `AWS::Lambda::Permission` | catch-all route → Lambda, plus "API Gateway may invoke this function" |
-| `ApiStack.cs:84` `CreateDefaultStage = false` | — | (prevents an automatic stage) | we create our own stage on the next line, with throttling and logs |
-| `ApiStack.cs:86` `new HttpStage(...)` | L2 | `AWS::ApiGatewayV2::Stage` | `$default` stage, auto-deploy, throttling 20/40 |
-| `ApiStack.cs:96–101` `(CfnStage)stage.Node.DefaultChild` + `AccessLogSettings` | L1 escape hatch | sets `AccessLogSettings` on that same stage resource | access logging (destination + JSON format) |
-| `ApiStack.cs:103–110` `Validations.Of(route).Acknowledge(...)` | — | nothing | documented exception for APIG4 ("no authorizer", until Cognito arrives in Phase 2) |
-| `ApiStack.cs:112–113` `new CfnOutput(...)` | L1 | `Outputs`: `ApiUrl`, `FunctionName` | read by the smoke test in `main.yml` |
-| `ApiStack.cs:117` `AccessLogFormat` constant | plain C# | the `Format` string in the stage | what each access-log line looks like |
+| `ApiStack.cs:45` `logGroup.GrantWrite(role)` | L2 grant method | `AWS::IAM::Policy` (`ApiFunctionRole/DefaultPolicy`), created automatically | "write to my own log group": `logs:CreateLogStream` + `logs:PutLogEvents` on the log group's ARN. `Grant…` methods are the safe way to give permissions: CDK builds the right ARN for you. |
+| `ApiStack.cs:46` `Validations.Of(role).Acknowledge(...)` | — (no resource) | nothing in the template | documented exception for cdk-nag rule IAM5 (the `:*` at the end of the log group ARN, which covers its log streams) |
+| `ApiStack.cs:52` `new Function(...)` | L2 | `AWS::Lambda::Function` | `deutschtrainer-dev-api` |
+| `ApiStack.cs:59` `Code.FromAsset(props.ApiAssetPath)` | asset (no resource) | the folder is zipped into `cdk.out/asset.<hash>`, uploaded to the staging bucket, and the function's `Code` points to `S3Bucket` + `S3Key` | the code inside the Lambda |
+| `ApiStack.cs:71` `new LogGroup(... "HttpApiAccessLogs" ...)` | L2 | `AWS::Logs::LogGroup` | access logs, 14 days |
+| `ApiStack.cs:78` `new HttpApi(...)` | L2 | `AWS::ApiGatewayV2::Api` | `deutschtrainer-dev-api` HTTP API |
+| `ApiStack.cs:81` `DefaultIntegration = new HttpLambdaIntegration(...)` | L2 | **three** resources: `AWS::ApiGatewayV2::Route` (`$default`), `AWS::ApiGatewayV2::Integration`, `AWS::Lambda::Permission` | catch-all route → Lambda, plus "API Gateway may invoke this function" |
+| `ApiStack.cs:82` `CreateDefaultStage = false` | — | (prevents an automatic stage) | we create our own stage on the next line, with throttling and logs |
+| `ApiStack.cs:84` `new HttpStage(...)` | L2 | `AWS::ApiGatewayV2::Stage` | `$default` stage, auto-deploy, throttling 20/40 |
+| `ApiStack.cs:94–99` `(CfnStage)stage.Node.DefaultChild` + `AccessLogSettings` | L1 escape hatch | sets `AccessLogSettings` on that same stage resource | access logging (destination + JSON format) |
+| `ApiStack.cs:101–108` `Validations.Of(route).Acknowledge(...)` | — | nothing | documented exception for APIG4 ("no authorizer", until Cognito arrives in Phase 2) |
+| `ApiStack.cs:110–111` `new CfnOutput(...)` | L1 | `Outputs`: `ApiUrl`, `FunctionName` | read by the smoke test in `main.yml` |
+| `ApiStack.cs:115` `AccessLogFormat` constant | plain C# | the `Format` string in the stage | what each access-log line looks like |
 | *(automatic)* | added by CDK | `BootstrapVersion` parameter + `CheckBootstrapVersion` rule; `AWS::CDK::Metadata` | fails the deploy early if the account's bootstrap is too old |
 
 **Rule of thumb:** one L1 = one resource. One L2 = one *or more* resources. To see exactly what you got, read `cdk.out/<stack>.template.json`, or run `cdk synth <stack>`, which prints it as YAML.
@@ -573,6 +575,9 @@ Each L2 keeps its underlying L1 as a child called `Resource`, so the full path o
 - **HTTP API access logs** need both a destination ARN *and* a format. HTTP API `$context` variables differ from REST API ones (`routeKey` instead of `resourcePath`).
 - **OIDC provider as L1** (`CfnOIDCProvider`): the L2 `OpenIdConnectProvider` deploys a custom-resource Lambda just to call IAM. The native resource no longer needs thumbprints for GitHub.
 - **First PR run failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity`.** The trust policy expected `repo:DrMboga/Deutschtrainer:pull_request`, but GitHub sent the immutable form `repo:DrMboga@25281756/Deutschtrainer@1490054433:pull_request`. How we found it: CloudTrail (eu-central-1) → `AssumeRoleWithWebIdentity` event → `userIdentity.userName` shows the exact `sub` that was rejected. Lesson: when federation fails, read the rejected claim in CloudTrail instead of guessing.
+- **The Lambda ran, but its log group stayed empty (first deploy, 2026-12-21).** The execution-role policy said `…:log-group:/aws/lambda/deutschtrainer-dev-api:*:log-stream:*`. CloudFormation's `Arn` attribute of a log group **already ends in `:*`**, so appending `:log-stream:*` produced an ARN that matched nothing, and every `PutLogEvents` was silently denied. A function that can't log does **not** fail; it just runs blind. Fix: `logGroup.GrantWrite(role)` (let CDK build ARNs; prefer `Grant…` methods), plus an assertion test. How we found it: `aws logs describe-log-streams` returned 0 streams although the access log showed a 200.
+- **A GitHub run page can stop updating.** The deploy looked stuck in "Smoke test" for 25+ minutes, but the API showed it had finished in 1 s. Trust `gh run view <id>` or a page reload over a stale tab. The smoke test now also has `curl --max-time 20`, so a real hang fails fast instead of waiting for the 6-hour job limit.
+- **Windows-only CLI quirks:** `curl` from Git Bash may fail with `CRYPT_E_REVOCATION_OFFLINE` (Windows schannel can't reach the certificate revocation server); add `--ssl-no-revoke`. Git Bash rewrites arguments starting with `/` into Windows paths, which breaks `aws logs tail /aws/lambda/...`; prefix the command with `MSYS_NO_PATHCONV=1`, or use PowerShell.
 
 ---
 
