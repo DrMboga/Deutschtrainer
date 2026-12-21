@@ -55,6 +55,6 @@ jobs:
         run: |
           url=$(jq -r '."Deutschtrainer-dev-Api".ApiUrl' cdk-outputs.json)
           echo "API: $url"
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$url/health"
+          curl --fail --silent --show-error --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 "$url/health"
           echo
           echo "### ✅ dev deployed: $url/health" >> "$GITHUB_STEP_SUMMARY"

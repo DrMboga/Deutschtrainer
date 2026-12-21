@@ -63,6 +63,21 @@ public sealed class ApiStackTests(StackFixture fx)
     }
 
     [Fact]
+    public void Lambda_may_write_to_its_own_log_group()
+    {
+        var policy = fx.ApiTemplate.FindResources("AWS::IAM::Policy")
+            .Single(p => p.Key.StartsWith("ApiFunctionRole", StringComparison.Ordinal)).Value;
+        var json = System.Text.Json.JsonSerializer.Serialize(policy);
+
+        Assert.Contains("logs:PutLogEvents", json, StringComparison.Ordinal);
+        Assert.Contains("logs:CreateLogStream", json, StringComparison.Ordinal);
+        Assert.Contains("ApiLogGroup", json, StringComparison.Ordinal);
+        // Regression (2026-12-21): the log group's Arn attribute already ends in ":*";
+        // appending ":log-stream:*" produced an ARN that matched nothing, so no logs were written.
+        Assert.DoesNotContain(":log-stream:", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Outputs_the_api_url()
     {
         fx.ApiTemplate.HasOutput("ApiUrl", new Dictionary<string, object>());
