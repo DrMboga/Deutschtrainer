@@ -36,13 +36,17 @@ Windows 11 (x64), developing Windows-native: the repo is on `C:`, with the Windo
 ## Commands
 ```bash
 dotnet build
-dotnet test tests/Deutschtrainer.Domain.UnitTests
-dotnet test --filter Category=Integration     # needs Docker (Testcontainers + DynamoDB Local)
+dotnet test                                    # all tests (Microsoft.Testing.Platform runner, see global.json)
+dotnet test --project tests/Deutschtrainer.Domain.UnitTests
+dotnet test --filter-trait "Category=Integration"   # needs Docker (Testcontainers + DynamoDB Local)
 dotnet run --project src/Deutschtrainer.Api    # local API on :5080 against DynamoDB Local
 
-cd infra/Deutschtrainer.Cdk && cdk synth -c stage=dev
-cdk diff  -c stage=dev
-cdk deploy --all -c stage=dev                 # normally done by CI, not by hand
+# The API stack deploys a published folder, so publish before synth/diff/deploy:
+dotnet publish src/Deutschtrainer.Api -c Release -r linux-arm64 --self-contained false -o artifacts/api
+cd infra/Deutschtrainer.Cdk && cdk synth -c stage=dev   # cdk-nag runs here; any finding fails synth
+cdk diff  Deutschtrainer-dev-Api -c stage=dev
+cdk deploy Deutschtrainer-dev-Api -c stage=dev          # normally done by CI, not by hand
+cdk deploy Deutschtrainer-Bootstrap -c alertEmail=<email>   # account-level, by hand only (OIDC roles + budget)
 
 cd web && npm ci && npm run dev && npm test
 npx playwright test                           # e2e against dev
@@ -76,6 +80,7 @@ npx playwright test                           # e2e against dev
 - After each step: build, run tests, show results. Do not move on with failing tests.
 - If the spec is ambiguous, ask instead of guessing; record the answer in `docs/SPEC.md`.
 - If a decision changes, add `docs/adr/NNNN-*.md` (Context / Decision / Consequences / Alternatives).
+- Keep `docs/AWS-CHEATSHEET.md` current: whenever a phase or step touches AWS, update its section (steps, services with a short theory card, exam angle, gotchas/cost) and its status mark. Explain the AWS side before implementing it.
 - Never run `cdk deploy` against `prod`. Prod deploys happen only through the release pipeline.
 
 ## Phases (see SPEC §8 for details)

@@ -1,0 +1,84 @@
+name: PR
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-central-1
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*   # jsii (CDK for .NET) runs on Node
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release
+
+  cdk-diff:
+    needs: build-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # mint the GitHub OIDC token for AssumeRoleWithWebIdentity
+      pull-requests: write   # post the diff as a comment
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: npm install -g aws-cdk@2
+
+      - name: Publish API (linux-arm64, framework-dependent)
+        run: dotnet publish src/Deutschtrainer.Api -c Release -r linux-arm64 --self-contained false -o artifacts/api
+
+      - name: AWS credentials (read-only PR role)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_PR_ROLE_ARN }}
+          mask-aws-account-id: true   # public repo: keep the account ID out of logs
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: cdk synth (cdk-nag) + diff
+        working-directory: infra/Deutschtrainer.Cdk
+        run: |
+          cdk synth Deutschtrainer-dev-Api -c stage=dev -q
+          # --method=template: compare against the deployed template via the read-only lookup role (no change set).
+          cdk diff Deutschtrainer-dev-Api -c stage=dev --method=template 2>&1 | tee ../../cdk-diff.txt
+
+      - name: Comment diff on PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Log masking does not apply to comment bodies: redact the account ID ourselves (public repo).
+          account=$(aws sts get-caller-identity --query Account --output text)
+          {
+            echo '### `cdk diff` — Deutschtrainer-dev-Api'
+            echo '```'
+            sed -E 's/\x1b\[[0-9;]*m//g' cdk-diff.txt \
+              | grep -v -E '^warn: Amazon\.JSII|^ +(ReflectionTypeLoadException|System\.TypeLoadException)' \
+              | sed "s/${account}/<account-id>/g" \
+              | tail -c 60000
+            echo '```'
+          } > comment.md
+          if grep -q "${account}" comment.md; then echo "account ID still present, refusing to post"; exit 1; fi
+          gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md --edit-last --create-if-none
