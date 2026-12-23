@@ -86,9 +86,9 @@ npx playwright test                           # e2e against dev
 ## Phases (see SPEC §8 for details)
 - [x] **Phase 0 — Foundations:** solution skeleton; CDK app with `dev` stage; GitHub OIDC role (bootstrap stack); GitHub Actions PR + main workflows; AWS Budgets alert at $5.
   *Done when:* a merged PR deploys a health-check API to `dev`.
-- [ ] **Phase 1 — Grammar core:** FSRS in Domain; conjugation tables (können, müssen, dürfen, sollen, wollen, mögen, haben, sein, werden × 6 persons × Präsens/Präteritum, plus möchten × 6 persons × Präsens) and case tables; skill seeding; `/review/queue` + `/review/answer`; rating from correctness + latency; template exercises; minimal PWA review screen.
+- [ ] **Phase 1 — Grammar core:** FSRS in Domain; conjugation tables (können, müssen, dürfen, sollen, wollen, mögen, haben, sein, werden × 6 persons × Präsens/Präteritum, plus möchten × 6 persons × Präsens) and case tables; skill seeding; `/review/queue` + `/review/answer`; rating from correctness + latency; template exercises; Cognito (managed login, PKCE) + JWT authorizer; PWA on S3 + CloudFront with a minimal review screen. Case tables are built and checked in Domain, but case skills are seeded and reviewed only from Phase 4 on (SPEC §10).
   *Done when:* all 114 CONJ skills can be reviewed on the iPhone and Domain coverage is ≥ 90%.
-- [ ] **Phase 2 — Vocabulary + auth:** Cognito (managed login, PKCE) + JWT authorizer; PWA on S3 + CloudFront; word CRUD; `/words/enrich` via Bedrock Converse (Haiku); four card types; gender colours.
+- [ ] **Phase 2 — Vocabulary:** word CRUD; `/words/enrich` via Bedrock Converse (Haiku); four card types; gender colours.
 - [ ] **Phase 3 — Telegram:** ingress Lambda (secret token, allowlist) → SQS (+DLQ) → worker; `/add`, `/quiz`, `/stats`, `/pause`; EventBridge Scheduler quiz pushes with quiet hours; evening summary; separate dev and prod bots.
 - [ ] **Phase 4 — GenAI core:** Step Functions nightly pipeline (select → generate → judge → store); Prompt Management; LLM-as-judge; golden set in CI; token and cost metrics + dashboard.
 - [ ] **Phase 5 — Texts + RAG:** paste and photo capture (S3 presigned upload, vision extraction); Knowledge Base on S3 Vectors; "explain this word with my texts".
