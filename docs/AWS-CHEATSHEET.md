@@ -581,13 +581,15 @@ Each L2 keeps its underlying L1 as a child called `Resource`, so the full path o
 
 ---
 
-## Phase 1 — Grammar core ⬜
-*Will cover:* DynamoDB single-table design (PK/SK, GSI, on-demand capacity, TTL, conditional writes), Lambda + DynamoDB SDK, Powertools logging, integration tests with DynamoDB Local.
+## Phase 1 — Grammar core + auth 🟡
+*Will cover:* DynamoDB single-table design (PK/SK, GSI, on-demand capacity, TTL, conditional writes), Lambda + DynamoDB SDK, Powertools logging, integration tests with DynamoDB Local, and (moved here from Phase 2, SPEC §10) Cognito with the JWT authorizer and the PWA on CloudFront + S3.
 
-## Phase 2 — Vocabulary + auth ⬜
-*Will cover:* Cognito (user pool, managed login, Authorization Code + PKCE, JWT authorizer), **CloudFront + S3** for the PWA, Bedrock Converse API.
+Progress: FSRS-6 port in Domain ✅ (pure C#, no AWS).
 
-Preview, since you asked about CloudFront:
+## Phase 2 — Vocabulary ⬜
+*Will cover:* Bedrock Converse API. (Cognito and CloudFront + S3 moved to Phase 1.)
+
+CloudFront preview (it lands in Phase 1 now):
 - **CloudFront** is AWS's CDN. It has hundreds of edge locations that cache your content close to the user. The **origin** is where content really lives (for us, a private S3 bucket).
 - **Origin Access Control (OAC)**: the S3 bucket stays fully private. Only CloudFront, signing its requests with SigV4, may read it (the bucket policy allows the `cloudfront.amazonaws.com` principal for *this* distribution). OAC replaces the legacy OAI.
 - **Cache behaviours** map path patterns to caching rules. A PWA needs `index.html` and `sw.js` to have `Cache-Control: no-cache`, while hashed assets (`app.3f9a.js`) can be cached for a year.
