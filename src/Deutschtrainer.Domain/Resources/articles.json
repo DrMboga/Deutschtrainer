@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "comment": "Cells in the order M, F, N, PL. null = no form (there is no plural indefinite article).",
+  "articles": {
+    "DEF":   { "NOM": ["der", "die", "das", "die"],    "AKK": ["den", "die", "das", "die"],    "DAT": ["dem", "der", "dem", "den"],     "GEN": ["des", "der", "des", "der"] },
+    "INDEF": { "NOM": ["ein", "eine", "ein", null],    "AKK": ["einen", "eine", "ein", null],  "DAT": ["einem", "einer", "einem", null], "GEN": ["eines", "einer", "eines", null] },
+    "NEG":   { "NOM": ["kein", "keine", "kein", "keine"], "AKK": ["keinen", "keine", "kein", "keine"], "DAT": ["keinem", "keiner", "keinem", "keinen"], "GEN": ["keines", "keiner", "keines", "keiner"] }
+  }
+}

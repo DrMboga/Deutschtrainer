@@ -584,7 +584,7 @@ Each L2 keeps its underlying L1 as a child called `Resource`, so the full path o
 ## Phase 1 — Grammar core + auth 🟡
 *Will cover:* DynamoDB single-table design (PK/SK, GSI, on-demand capacity, TTL, conditional writes), Lambda + DynamoDB SDK, Powertools logging, integration tests with DynamoDB Local, and (moved here from Phase 2, SPEC §10) Cognito with the JWT authorizer and the PWA on CloudFront + S3.
 
-Progress: FSRS-6 port in Domain ✅ (pure C#, no AWS).
+Progress: FSRS-6 port in Domain ✅ · grammar tables, answer checking, rating and template exercises ✅ (pure C#, no AWS).
 
 ## Phase 2 — Vocabulary ⬜
 *Will cover:* Bedrock Converse API. (Cognito and CloudFront + S3 moved to Phase 1.)

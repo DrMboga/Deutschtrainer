@@ -1,0 +1,38 @@
+{
+ "version": 1,
+ "comment": "word defaults to key when omitted. Two-way prepositions (Wechselpräpositionen) have one skill per use: MOTION (wohin?) -> AKK, LOCATION (wo?) -> DAT.",
+ "fixed": [
+  { "key": "durch", "case": "AKK" },
+  { "key": "fuer", "word": "für", "case": "AKK" },
+  { "key": "gegen", "case": "AKK" },
+  { "key": "ohne", "case": "AKK" },
+  { "key": "um", "case": "AKK" },
+  { "key": "bis", "case": "AKK" },
+  { "key": "aus", "case": "DAT" },
+  { "key": "bei", "case": "DAT" },
+  { "key": "mit", "case": "DAT" },
+  { "key": "nach", "case": "DAT" },
+  { "key": "seit", "case": "DAT" },
+  { "key": "von", "case": "DAT" },
+  { "key": "zu", "case": "DAT" },
+  { "key": "ab", "case": "DAT" },
+  { "key": "gegenueber", "word": "gegenüber", "case": "DAT" },
+  { "key": "wegen", "case": "GEN" },
+  { "key": "trotz", "case": "GEN" },
+  { "key": "waehrend", "word": "während", "case": "GEN" },
+  { "key": "statt", "case": "GEN" },
+  { "key": "innerhalb", "case": "GEN" },
+  { "key": "ausserhalb", "word": "außerhalb", "case": "GEN" }
+ ],
+ "twoWay": [
+  { "key": "an" },
+  { "key": "auf" },
+  { "key": "hinter" },
+  { "key": "in" },
+  { "key": "neben" },
+  { "key": "ueber", "word": "über" },
+  { "key": "unter" },
+  { "key": "vor" },
+  { "key": "zwischen" }
+ ]
+}

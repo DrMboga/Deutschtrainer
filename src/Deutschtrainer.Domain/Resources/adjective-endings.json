@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "comment": "Cells in the order M, F, N, PL. WEAK = after der/die/das (and dieser...), MIXED = after ein/kein/mein..., STRONG = no article.",
+  "endings": {
+    "WEAK":   { "NOM": ["e", "e", "e", "en"],    "AKK": ["en", "e", "e", "en"],   "DAT": ["en", "en", "en", "en"], "GEN": ["en", "en", "en", "en"] },
+    "MIXED":  { "NOM": ["er", "e", "es", "en"],  "AKK": ["en", "e", "es", "en"],  "DAT": ["en", "en", "en", "en"], "GEN": ["en", "en", "en", "en"] },
+    "STRONG": { "NOM": ["er", "e", "es", "e"],   "AKK": ["en", "e", "es", "e"],   "DAT": ["em", "er", "em", "en"], "GEN": ["en", "er", "en", "er"] }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "comment": "Fallback sentences for CONJ skills when no generated exercise exists (ADR-0007): '<adverb> ___ <subject> <complement>.' Complements never contain the drilled verb. Third-person subjects are names or nouns so er/sie/es and plural sie stay unambiguous.",
+  "adverbs": {
+    "PRAES": ["Heute", "Jetzt", "Im Moment"],
+    "PRAET": ["Gestern", "Früher", "Damals"]
+  },
+  "subjects": {
+    "ich": ["ich"],
+    "du": ["du"],
+    "er": ["Anna", "mein Bruder", "er"],
+    "wir": ["wir"],
+    "ihr": ["ihr"],
+    "sie": ["meine Eltern", "die Kinder", "Anna und Tom"]
+  },
+  "complements": {
+    "koennen": ["gut schwimmen", "nicht kommen", "das Problem lösen"],
+    "muessen": ["früh aufstehen", "viel arbeiten", "zum Arzt gehen"],
+    "duerfen": ["hier nicht rauchen", "lange aufbleiben", "das Auto nehmen"],
+    "sollen": ["mehr Wasser trinken", "die Hausaufgaben machen", "pünktlich sein"],
+    "wollen": ["ein neues Auto kaufen", "nach Berlin fahren", "Deutsch lernen"],
+    "moegen": ["keinen Fisch", "diesen Film", "den Winter nicht"],
+    "moechten": ["einen Kaffee trinken", "ins Kino gehen", "etwas sagen"],
+    "haben": ["keine Zeit", "einen Termin", "großen Hunger"],
+    "sein": ["müde", "zu Hause", "sehr glücklich"],
+    "werden": ["schnell müde", "nervös", "immer besser"]
+  }
+}
