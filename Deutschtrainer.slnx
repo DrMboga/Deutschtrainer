@@ -4,11 +4,15 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Deutschtrainer.Api/Deutschtrainer.Api.csproj" />
+    <Project Path="src/Deutschtrainer.Application/Deutschtrainer.Application.csproj" />
     <Project Path="src/Deutschtrainer.Domain/Deutschtrainer.Domain.csproj" />
+    <Project Path="src/Deutschtrainer.Infrastructure/Deutschtrainer.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Deutschtrainer.Api.Tests/Deutschtrainer.Api.Tests.csproj" />
+    <Project Path="tests/Deutschtrainer.Application.UnitTests/Deutschtrainer.Application.UnitTests.csproj" />
     <Project Path="tests/Deutschtrainer.Domain.UnitTests/Deutschtrainer.Domain.UnitTests.csproj" />
     <Project Path="tests/Deutschtrainer.Infra.Tests/Deutschtrainer.Infra.Tests.csproj" />
+    <Project Path="tests/Deutschtrainer.Infrastructure.IntegrationTests/Deutschtrainer.Infrastructure.IntegrationTests.csproj" />
   </Folder>
 </Solution>
