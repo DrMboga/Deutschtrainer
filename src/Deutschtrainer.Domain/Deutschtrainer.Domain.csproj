@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Pure logic: no AWS, Telegram or HTTP packages here (CLAUDE.md, Architecture). -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\*.json" LogicalName="Deutschtrainer.Domain.Resources.%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Deutschtrainer.Domain.UnitTests" />
   </ItemGroup>
