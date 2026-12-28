@@ -31,6 +31,15 @@ jobs:
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release
 
+      - name: Domain coverage gate (>= 90% lines, CLAUDE.md)
+        run: |
+          dotnet test --no-build -c Release --project tests/Deutschtrainer.Domain.UnitTests             --coverage --coverage-output-format cobertura --coverage-output domain.cobertura.xml
+          report=$(find . -name domain.cobertura.xml -path "*TestResults*" | head -1)
+          rate=$(grep -oE '<package [^>]*name="Deutschtrainer.Domain"[^>]*>' "$report" | grep -oE 'line-rate="[0-9.]+"' | grep -oE '[0-9.]+')
+          echo "Domain line coverage: $rate"
+          echo "### Domain line coverage: $(awk -v r="$rate" 'BEGIN { printf "%.1f%%", r * 100 }')" >> "$GITHUB_STEP_SUMMARY"
+          awk -v r="$rate" 'BEGIN { exit (r >= 0.90) ? 0 : 1 }' || { echo "::error::Domain line coverage below 90%"; exit 1; }
+
   cdk-diff:
     needs: build-test
     runs-on: ubuntu-latest

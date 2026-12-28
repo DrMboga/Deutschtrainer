@@ -1,6 +1,6 @@
 # Deutschtrainer — Application Specification
 
-Version 0.5 · 2026-12-11 · Owner: Michael
+Version 0.6 · 2026-12-23 · Owner: Michael
 
 A personal, Anki-like trainer for German that drills **conjugations, cases and vocabulary from my own texts**, generates **fresh sentences every review** so the forms become automatic, and reaches me through a **PWA (desktop browser + iPhone)** and a **Telegram bot**.
 
@@ -291,8 +291,8 @@ CLAUDE.md
 | Phase | Scope | Exam focus | Done when |
 |---|---|---|---|
 | 0. Foundations | Repo, CDK skeleton, OIDC role, GitHub Actions, Budgets, `dev` stage | DVA: IaC, CI/CD, IAM | Empty API deploys to `dev` from a merged PR |
-| 1. Grammar core | FSRS, CONJ and case tables, review API, template exercises, minimal PWA | DVA: Lambda, API GW, DynamoDB, testing | I can drill all 114 CONJ skills on the iPhone; unit coverage of Domain ≥ 90% |
-| 2. Vocabulary + auth | Cognito, CloudFront/S3 PWA, word CRUD, enrichment via Bedrock, four card types | DVA: Cognito, CloudFront; AIP: Converse API | Add a word, confirm the enrichment, review all four card types |
+| 1. Grammar core + auth | FSRS, CONJ and case tables, review API, template exercises, Cognito + JWT authorizer, minimal PWA on CloudFront/S3 | DVA: Lambda, API GW, DynamoDB, Cognito, CloudFront, testing | I can drill all 114 CONJ skills on the iPhone; unit coverage of Domain ≥ 90% |
+| 2. Vocabulary | Word CRUD, enrichment via Bedrock, four card types | AIP: Converse API | Add a word, confirm the enrichment, review all four card types |
 | 3. Telegram | Webhook ingress + SQS worker, `/add`, `/quiz`, scheduled quizzes, evening summary | DVA: SQS, DLQ, EventBridge, idempotency | Three scheduled quizzes per day arrive; answers update FSRS |
 | 4. GenAI core | Nightly Step Functions pipeline, Prompt Management, LLM-as-judge, golden set in CI, cost metrics | AIP: domains 2, 4, 5 | Every due skill has a judged generated exercise each morning |
 | 5. Texts + RAG | Paste and photo capture, Knowledge Base on S3 Vectors, "explain this word" | AIP: domain 1 | Explanations cite my own texts |
@@ -330,6 +330,10 @@ ADRs live in [`docs/adr/`](adr/README.md), one file each (`NNNN-title.md`, with 
 - **Custom domain (2026-12-09):** the CloudFront default domain is enough for now. Revisit before Phase 2, because changing the domain later means updating the Cognito callback URLs and reinstalling the PWA on the iPhone.
 - **Development machine (2026-12-09, revised 2026-12-11):** the MacBook (macOS 13) is retired for development. The new main machine is Windows 11 Pro (i7-13700H, 16 GB), developing Windows-native with Docker Desktop over WSL 2. Native AOT linux-arm64 runs only in CI. See ADR-0014, which supersedes ADR-0013.
 - **mögen / möchten (2026-12-09):** `mögen` is drilled in Präsens and Präteritum, and `möchten` is added as a separate verb in Präsens only (6 extra skills, 114 CONJ skills in total). See §2.1.
+
+- **Auth and hosting in Phase 1 (2026-12-23):** the review API writes data, so it is not left open in Phase 1. Cognito (managed login, PKCE) and the JWT authorizer move from Phase 2 into Phase 1. Because Cognito only accepts HTTPS callback URLs (apart from `http://localhost`) and iOS Safari offers the PKCE crypto API only in a secure context, PWA hosting on S3 + CloudFront moves into Phase 1 too. Local desktop development keeps Vite on `http://localhost`, which is registered as a second callback URL in `dev` only.
+- **Case skills in Phase 1 (2026-12-23):** the CASE_ART, ADJ_END and PREP_CASE tables and their deterministic checking are built and unit-tested in Phase 1. Case skills are not seeded or reviewed until generated exercises exist (Phase 4), because template sentences for them would need nouns and context.
+- **FSRS golden vectors (2026-12-23):** generated locally by running the pinned py-fsrs in a `python:3.12-slim` Docker container (`tools/fsrs-golden`); the JSON is committed and CI only reads it.
 
 ### Still open
 - Are the needed Claude model versions, Batch Inference and S3 Vectors available in eu-central-1, or is a cross-region inference profile required? (Check before Phase 4.)
