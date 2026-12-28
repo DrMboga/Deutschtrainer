@@ -7,7 +7,7 @@ Personal German trainer: spaced repetition (FSRS) over grammar skills (conjugati
 ## Stack
 - Backend: .NET 10, C#, ASP.NET Core Minimal API on Lambda (`Amazon.Lambda.AspNetCoreServer.Hosting`), ARM64
 - Bot: `Telegram.Bot`, webhook → SQS → worker Lambda
-- Data: DynamoDB single table `Deutschtrainer` (see SPEC §4.2), S3
+- Data: DynamoDB single table `Deutschtrainer-<stage>` (see SPEC §4.2), S3
 - GenAI: Amazon Bedrock (Converse API, Prompt Management, Batch Inference, Knowledge Bases on S3 Vectors, Guardrails)
 - Orchestration: EventBridge Scheduler, Step Functions
 - Frontend: React + Vite + TypeScript, `vite-plugin-pwa`
@@ -38,14 +38,14 @@ Windows 11 (x64), developing Windows-native: the repo is on `C:`, with the Windo
 dotnet build
 dotnet test                                    # all tests (Microsoft.Testing.Platform runner, see global.json)
 dotnet test --project tests/Deutschtrainer.Domain.UnitTests
-dotnet test --filter-trait "Category=Integration"   # needs Docker (Testcontainers + DynamoDB Local)
+dotnet test --project tests/Deutschtrainer.Infrastructure.IntegrationTests   # needs Docker (Testcontainers + DynamoDB Local)
 dotnet run --project src/Deutschtrainer.Api    # local API on :5080 against DynamoDB Local
 
 # The API stack deploys a published folder, so publish before synth/diff/deploy:
 dotnet publish src/Deutschtrainer.Api -c Release -r linux-arm64 --self-contained false -o artifacts/api
 cd infra/Deutschtrainer.Cdk && cdk synth -c stage=dev   # cdk-nag runs here; any finding fails synth
-cdk diff  Deutschtrainer-dev-Api -c stage=dev
-cdk deploy Deutschtrainer-dev-Api -c stage=dev          # normally done by CI, not by hand
+cdk diff  Deutschtrainer-dev-Data Deutschtrainer-dev-Api -c stage=dev
+cdk deploy Deutschtrainer-dev-Data Deutschtrainer-dev-Api -c stage=dev   # normally done by CI, not by hand
 cdk deploy Deutschtrainer-Bootstrap -c alertEmail=<email>   # account-level, by hand only (OIDC roles + budget)
 
 cd web && npm ci && npm run dev && npm test
