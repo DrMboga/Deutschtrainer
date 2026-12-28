@@ -335,5 +335,14 @@ ADRs live in [`docs/adr/`](adr/README.md), one file each (`NNNN-title.md`, with 
 - **Case skills in Phase 1 (2026-12-23):** the CASE_ART, ADJ_END and PREP_CASE tables and their deterministic checking are built and unit-tested in Phase 1. Case skills are not seeded or reviewed until generated exercises exist (Phase 4), because template sentences for them would need nouns and context.
 - **FSRS golden vectors (2026-12-23):** generated locally by running the pinned py-fsrs in a `python:3.12-slim` Docker container (`tools/fsrs-golden`); the JSON is committed and CI only reads it.
 
+- **Grammar tables and checking (2026-12-28):** the tables live in `src/Deutschtrainer.Domain/Resources/`:
+  - `conjugations.json`: the 10 verbs of §2.1, 114 forms.
+  - `articles.json`: definite, indefinite and `kein` × 4 cases × M/F/N/plural, 44 cells (there is no plural indefinite article). Possessives decline like `kein` and are not drilled separately.
+  - `adjective-endings.json`: weak (after der-words), mixed (after ein-words) and strong (no article) × 4 cases × M/F/N/plural, 48 cells.
+  - `prepositions.json`: 21 fixed-case prepositions (AKK: durch, für, gegen, ohne, um, bis; DAT: aus, bei, mit, nach, seit, von, zu, ab, gegenüber; GEN: wegen, trotz, während, statt, innerhalb, außerhalb) and the 9 two-way prepositions, each as two skills (`MOTION` → AKK, `LOCATION` → DAT), 39 skills.
+
+  Skill ids are ASCII: `CONJ#koennen#ich#PRAET`, `CASE_ART#DAT#F#DEF`, `ADJ_END#DAT#F#WEAK`, `PREP_CASE#mit`, `PREP_CASE#in#MOTION`. "Tolerated variant" (§2.3) means wrong capitalisation, `ae/oe/ue` for `ä/ö/ü`, or `ss` for `ß`. Case names in PREP_CASE answers are labels, so `DAT`, `dat`, `Dativ` and `D` are all correct. Adjective endings may be typed with or without a leading dash. When an exercise has several gaps for one skill, the worst gap decides the rating. Default thresholds: grammar and WORD_GENDER 2 s / 6 s, RU↔DE 3 s / 10 s, WORD_CONTEXT 5 s / 15 s.
+- **Template exercises (2026-12-28):** the CONJ fallback is "<adverb> ___ <subject> <complement>." from `templates.json` (Präsens: Heute / Jetzt / Im Moment; Präteritum: Gestern / Früher / Damals), with the hint "<infinitive>, <tense>". Third-person subjects are names or nouns (Anna, meine Eltern), so er/sie/es and plural sie stay unambiguous. That gives 9 or 27 variants per skill.
+
 ### Still open
 - Are the needed Claude model versions, Batch Inference and S3 Vectors available in eu-central-1, or is a cross-region inference profile required? (Check before Phase 4.)
