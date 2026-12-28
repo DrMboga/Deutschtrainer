@@ -78,6 +78,19 @@ public sealed class ApiStackTests(StackFixture fx)
     }
 
     [Fact]
+    public void Lambda_may_only_use_the_table_operations_it_needs()
+    {
+        var policy = fx.ApiTemplate.FindResources("AWS::IAM::Policy")
+            .Single(p => p.Key.StartsWith("ApiFunctionRole", StringComparison.Ordinal)).Value;
+        var json = System.Text.Json.JsonSerializer.Serialize(policy);
+
+        var actions = System.Text.RegularExpressions.Regex.Matches(json, "dynamodb:[A-Za-z*]+").Select(m => m.Value).Distinct().Order();
+        Assert.Equal(["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:UpdateItem"], actions);
+        Assert.Contains("/index/GSI1", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("/index/*", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Outputs_the_api_url()
     {
         fx.ApiTemplate.HasOutput("ApiUrl", new Dictionary<string, object>());
