@@ -154,12 +154,12 @@ EventBridge Scheduler ──▶ Lambda "quiz-push"          (scheduled quizzes)
 
 Region: **eu-central-1 (Frankfurt)**. Check that Bedrock model access, the inference profiles you need and S3 Vectors are available there before Phase 4; otherwise use a cross-region inference profile.
 
-### 4.2 Data model (DynamoDB single table `Deutschtrainer`)
+### 4.2 Data model (DynamoDB single table `Deutschtrainer-<stage>`)
 
 | Entity | PK | SK | Key attributes |
 |---|---|---|---|
 | Word | `USER#<u>` | `WORD#<wordId>` | lemma, article, plural, pos, translations[], rektion, example, sourceContext, sourceTextId, createdAt |
-| Skill | `USER#<u>` | `SKILL#<type>#<ref>` | fsrs {due, stability, difficulty, elapsedDays, scheduledDays, reps, lapses, state, lastReview}, suspended |
+| Skill | `USER#<u>` | `SKILL#<type>#<ref>` | fsrs {state, step, stability, difficulty, due, lastReview}, version, suspended |
 | Exercise | `USER#<u>` | `EX#<primarySkillId>#<exId>` | prompt, clozes[{skillId, answer, accepted[]}], judge {status, model, notes}, promptVersion, ttl |
 | ReviewLog | `USER#<u>` | `REV#<isoTs>#<skillId>` | rating, correct, latencyMs, channel (pwa \| telegram), exerciseId |
 | Text | `USER#<u>` | `TEXT#<textId>` | title, s3Key, source (paste \| photo \| telegram), createdAt |
@@ -176,7 +176,7 @@ The static grammar tables (conjugations, articles, adjective endings, prepositio
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/review/queue?limit=20` | Due skills, each with an exercise |
-| POST | `/review/answer` | `{exerciseId \| skillId, answers[], latencyMs}` → evaluation and new due dates |
+| POST | `/review/answer` | `{exerciseId \| skillId, version, answers[], latencyMs}` → evaluation and new due dates; 409 if `version` is outdated |
 | GET / POST / PUT / DELETE | `/words`, `/words/{id}` | Vocabulary CRUD |
 | POST | `/words/enrich` | `{lemma, context?}` → LLM proposal; not saved |
 | POST | `/texts` | Paste text → `textId`, tokenised words |
@@ -343,6 +343,11 @@ ADRs live in [`docs/adr/`](adr/README.md), one file each (`NNNN-title.md`, with 
 
   Skill ids are ASCII: `CONJ#koennen#ich#PRAET`, `CASE_ART#DAT#F#DEF`, `ADJ_END#DAT#F#WEAK`, `PREP_CASE#mit`, `PREP_CASE#in#MOTION`. "Tolerated variant" (§2.3) means wrong capitalisation, `ae/oe/ue` for `ä/ö/ü`, or `ss` for `ß`. Case names in PREP_CASE answers are labels, so `DAT`, `dat`, `Dativ` and `D` are all correct. Adjective endings may be typed with or without a leading dash. When an exercise has several gaps for one skill, the worst gap decides the rating. Default thresholds: grammar and WORD_GENDER 2 s / 6 s, RU↔DE 3 s / 10 s, WORD_CONTEXT 5 s / 15 s.
 - **Template exercises (2026-12-28):** the CONJ fallback is "<adverb> ___ <subject> <complement>." from `templates.json` (Präsens: Heute / Jetzt / Im Moment; Präteritum: Gestern / Früher / Damals), with the hint "<infinitive>, <tense>". Third-person subjects are names or nouns (Anna, meine Eltern), so er/sie/es and plural sie stay unambiguous. That gives 9 or 27 variants per skill.
+- **Storage and review use cases (2026-12-28):**
+  - The table is named `Deutschtrainer-<stage>`, because dev and prod share one account. It lives in its own `Data` stack and is retained when the stack is deleted.
+  - Skill items store what the FSRS port tracks (`state, step, stability, difficulty, due, lastReview`); `reps`, `lapses` and similar counters can be derived from the ReviewLog. `suspended` is not written until a feature needs it.
+  - Skills carry a `version` (0 when seeded, +1 per review). The queue returns it and the answer sends it back, so a double submit or an answer from a stale queue is rejected as a conflict.
+- **Introducing new skills (2026-12-28):** seeding shuffles the 114 CONJ skills and spreads their first due dates at 12 per day (the first batch at once, then one at each UTC midnight), so all are introduced after 10 days. Seeding runs when the queue is empty, creates only missing skills and never overwrites progress.
 
 ### Still open
 - Are the needed Claude model versions, Batch Inference and S3 Vectors available in eu-central-1, or is a cross-region inference profile required? (Check before Phase 4.)

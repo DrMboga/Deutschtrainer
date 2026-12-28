@@ -49,7 +49,7 @@ jobs:
 
       - name: cdk deploy
         working-directory: infra/Deutschtrainer.Cdk
-        run: cdk deploy Deutschtrainer-dev-Api -c stage=dev --require-approval never --outputs-file ../../cdk-outputs.json
+        run: cdk deploy Deutschtrainer-dev-Data Deutschtrainer-dev-Api -c stage=dev --require-approval never --outputs-file ../../cdk-outputs.json
 
       - name: Smoke test /health
         run: |

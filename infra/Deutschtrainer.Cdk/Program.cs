@@ -32,10 +32,18 @@ if (alertEmail is not null)
     });
 }
 
+var data = new DataStack(app, Stacks.Data(stage), new DataStackProps
+{
+    Env = env,
+    Stage = stage,
+    Description = $"Deutschtrainer data ({stage})",
+});
+
 _ = new ApiStack(app, Stacks.Api(stage), new ApiStackProps
 {
     Env = env,
     Stage = stage,
+    Table = data.Table,
     ApiAssetPath = Ctx("apiAssetPath") ?? throw new InvalidOperationException("Missing context: apiAssetPath"),
     Description = $"Deutschtrainer API ({stage})",
 });

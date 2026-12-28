@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Use cases and ports. No AWS packages here: adapters live in Deutschtrainer.Infrastructure. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Deutschtrainer.Domain\Deutschtrainer.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Deutschtrainer.Application.UnitTests" />
+  </ItemGroup>
+</Project>

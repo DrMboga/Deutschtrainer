@@ -1,5 +1,6 @@
 using Amazon.CDK;
 using Amazon.CDK.AWS.Apigatewayv2;
+using Amazon.CDK.AWS.DynamoDB;
 using Amazon.CDK.AWS.IAM;
 using Amazon.CDK.AWS.Lambda;
 using Amazon.CDK.AWS.Logs;
@@ -11,6 +12,8 @@ namespace Deutschtrainer.Cdk;
 public sealed class ApiStackProps : StackProps
 {
     public required string Stage { get; init; }
+
+    public required ITable Table { get; init; }
 
     /// <summary>Folder with the output of <c>dotnet publish -r linux-arm64</c> for Deutschtrainer.Api.</summary>
     public required string ApiAssetPath { get; init; }
@@ -49,6 +52,21 @@ public sealed class ApiStack : Stack
             Reason = "Log stream names are created at runtime; the wildcard is scoped to this function's own log group.",
         });
 
+        // Exactly what the review use cases call. TransactWriteItems has no action of its own: it is authorised
+        // as PutItem + UpdateItem. Not table.Grant…: that also allows "<table>/index/*" (cdk-nag IAM5).
+        role.AddToPolicy(new PolicyStatement(new PolicyStatementProps
+        {
+            Sid = "ReviewTable",
+            Actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"],
+            Resources = [props.Table.TableArn],
+        }));
+        role.AddToPolicy(new PolicyStatement(new PolicyStatementProps
+        {
+            Sid = "DueIndex",
+            Actions = ["dynamodb:Query"],
+            Resources = [$"{props.Table.TableArn}/index/{DataStack.DueIndex}"],
+        }));
+
         Function = new Function(this, "ApiFunction", new FunctionProps
         {
             FunctionName = name,
@@ -65,6 +83,7 @@ public sealed class ApiStack : Stack
             {
                 ["ASPNETCORE_ENVIRONMENT"] = props.Stage == "prod" ? "Production" : "Development",
                 ["DEUTSCHTRAINER_STAGE"] = props.Stage,
+                ["DEUTSCHTRAINER_TABLE"] = props.Table.TableName,
             },
         });
 
@@ -103,7 +122,7 @@ public sealed class ApiStack : Stack
             Validations.Of(route).Acknowledge(new Acknowledgment
             {
                 Id = "AwsSolutions-APIG4",
-                Reason = "Phase 0 exposes only /health. The Cognito JWT authorizer arrives in Phase 2 (SPEC §4.3).",
+                Reason = "Phase 0 exposes only /health. The Cognito JWT authorizer arrives with the review endpoints later in Phase 1 (SPEC §10).",
             });
         }
 

@@ -584,7 +584,65 @@ Each L2 keeps its underlying L1 as a child called `Resource`, so the full path o
 ## Phase 1 — Grammar core + auth 🟡
 *Will cover:* DynamoDB single-table design (PK/SK, GSI, on-demand capacity, TTL, conditional writes), Lambda + DynamoDB SDK, Powertools logging, integration tests with DynamoDB Local, and (moved here from Phase 2, SPEC §10) Cognito with the JWT authorizer and the PWA on CloudFront + S3.
 
-Progress: FSRS-6 port in Domain ✅ · grammar tables, answer checking, rating and template exercises ✅ (pure C#, no AWS).
+Progress: FSRS-6 port in Domain ✅ · grammar tables, answer checking, rating and template exercises ✅ (pure C#, no AWS) · DynamoDB table and review use cases 🟡 (verified against DynamoDB Local; ✅ once deployed).
+
+### Step 1.3 — DynamoDB
+**What we build:** one table that holds your progress per skill and a log of every answer. The review endpoints that use it follow together with Cognito, because the dev API URL is public.
+
+**Steps in AWS** (all done by CI on merge):
+1. CloudFormation creates the `Deutschtrainer-dev-Data` stack with the table `Deutschtrainer-dev` and its index `GSI1`.
+2. The `Api` stack then gets the table name as an environment variable and permission to use the table. It imports the table ARN from the Data stack, so CDK always deploys Data first.
+
+Look at it: `aws dynamodb describe-table --table-name Deutschtrainer-dev`
+
+#### DynamoDB basics
+- **Partition key (PK)** decides which physical partition an item lives on. **Sort key (SK)** orders items inside it. Together they are the primary key.
+- **Query** reads one partition, optionally a range of sort keys. **Scan** reads the whole table and is almost always the wrong answer.
+- **Single-table design:** you list the access patterns first and shape the keys around them. Ours:
+
+| I need | How |
+|---|---|
+| One skill | `GetItem` PK=`USER#u`, SK=`SKILL#CONJ#koennen#ich#PRAES` |
+| All skill ids of a user | `Query` PK=`USER#u`, SK `begins_with` `SKILL#` |
+| What is due? | `Query` on GSI1: `USER#u#DUE`, SK up to now |
+| History (later) | `Query` PK=`USER#u`, SK `begins_with` `REV#2026-12` |
+
+- Sort keys are compared as **strings**, so timestamps must be UTC with a fixed number of digits.
+- Item limit: 400 KB. One `Query` page: 1 MB, then continue with `LastEvaluatedKey`.
+
+#### Global secondary index (GSI)
+- A copy of the items under different keys, maintained by DynamoDB **asynchronously**. GSI reads are always **eventually consistent**.
+- **Sparse index:** only items that have the index keys appear in it. Leaving out `GSI1PK` hides a skill from the due queue.
+- **LSI** (local secondary index) = same PK, other SK; it can only be created together with the table and allows strongly consistent reads.
+
+#### Capacity and cost
+- **On-demand** pays per request; **provisioned** reserves RCU/WCU per second (plus auto scaling).
+- 1 **RCU** = one strongly consistent read of up to 4 KB, or two eventually consistent ones. 1 **WCU** = one write of up to 1 KB. Transactions cost **double**, and every GSI adds its own writes.
+
+#### Conditional writes and transactions
+- **Optimistic locking:** `ConditionExpression: version = :expected`. A second submit of the same answer fails instead of counting twice.
+- **`TransactWriteItems`**: up to 100 actions, all or nothing. We save the skill and the review log this way. A failure is `TransactionCanceledException` with one reason per item (`ConditionalCheckFailed`, `TransactionConflict`, …).
+- **`BatchWriteItem`** is only a bundle of up to 25 independent writes: no conditions, not atomic, and you must retry `UnprocessedItems`.
+
+#### Protecting the data
+- **Point-in-time recovery (PITR):** restore to any second of the last 35 days, always into a **new** table.
+- **`RemovalPolicy.RETAIN`** keeps the table when the stack is deleted. **Deletion protection** also blocks a direct `DeleteTable`.
+- **TTL:** DynamoDB deletes items after the epoch-seconds time in `ttl`, free of charge but possibly days late, so filter expired items when reading. It is enabled now and first used in Phase 3.
+
+### Exam angle (DVA)
+- Query vs Scan; GSI vs LSI; RCU/WCU arithmetic (round the item size **up** first).
+- Strongly consistent reads: `ConsistentRead = true`, never on a GSI.
+- Hot partitions: choose a high-cardinality partition key.
+- Optimistic locking with conditional writes; transactions vs batches; DynamoDB Streams + Lambda (we don't use streams yet).
+
+### Gotchas and cost
+- **IAM:** `TransactWriteItems` has no permission of its own; it needs `PutItem`/`UpdateItem`. An index has its **own ARN** (`…/table/X/index/GSI1`), so allowing `Query` on the table alone isn't enough.
+- CDK's `table.Grant…` methods add `/index/*`, which cdk-nag flags (IAM5). We name the index instead.
+- A table with a fixed name can't be **replaced** by CloudFormation, and changing its keys needs a replacement. Get the keys right first. One GSI can be added or removed per update.
+- A retained table with a fixed name also blocks re-creating a deleted stack until you import or delete the table.
+- **AWS SDK for .NET v4** returns `null` instead of empty collections, so guard `response.Items`.
+- **DynamoDB Local** (Docker, used by the integration tests) ignores IAM and capacity, and its GSI is updated at once. Permission errors and index lag only show up in AWS.
+- Expected cost: cents per month.
 
 ## Phase 2 — Vocabulary ⬜
 *Will cover:* Bedrock Converse API. (Cognito and CloudFront + S3 moved to Phase 1.)
